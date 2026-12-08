@@ -168,8 +168,22 @@ Installed on 1 device.
 
 Benign warning you can ignore: `Unable to strip ... libandroidx.graphics.path.so`.
 
-There is no test target in this project, so "built" is the only automated
-signal — everything else in this guide is manual proof.
+### The automated check
+
+`:shared` has a test source set that needs no device at all — no emulator, no
+simulator window, no network:
+
+```bash
+./gradlew :shared:allTests --no-watch-fs --console=plain
+```
+
+One `commonTest` file runs twice, on the JVM (`testAndroidHostTest`) and on the
+iOS simulator (`iosSimulatorArm64Test`), because it covers logic that is
+compiled for both. Ktor's `MockEngine` answers the requests, so the suite cannot
+flake on GitHub being slow or rate limiting.
+
+Everything else in this guide is manual proof: a green build only proves the
+code compiles, not that the screen fills.
 
 ---
 
