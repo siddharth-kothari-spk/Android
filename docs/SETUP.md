@@ -383,19 +383,153 @@ its first draft:
 | AAR metadata error about SDK 37.1 | compiling against `platforms;android-37.0` | install `platforms;android-37.1`, use `minorApiLevel = 1` |
 | `ping` on the emulator never returns | ICMP is unreliable over the virtual NIC | wrap in `timeout 5 ...`; trust the app's own request instead |
 | `nohup ... &` dies when the shell command ends | background process not owned by a supervisor | start it as a managed background process |
+| `JAVA_HOME is not set` in an Xcode build | Xcode does not read your shell profile | export `JAVA_HOME` in the Run Script phase, as Part 9 shows |
+| Xcode script fails with `Sandbox: bash(...) deny file-read-data` | user script sandboxing is on by default in recent Xcode | `ENABLE_USER_SCRIPT_SANDBOXING = NO` |
+| `error: main actor-isolated property ... can not be referenced from a nonisolated context` at `deinit` | `@MainActor` isolation meets `deinit` | mark the observation handle `@ObservationIgnored nonisolated(unsafe)` |
+| UI test cannot find a SwiftUI `Text` that you can see | the literal was parsed as Markdown, so styled characters are styling, not label text | match a substring with an `NSPredicate` |
 
 Downloads from `dl.google.com` ran at roughly 2 MB/s here; the 2.0 GB image took
 about 12 minutes, so plan for it once.
 
 ---
 
-## Part 9 — Clean up
+## Part 9 — The iOS app
+
+Same `:shared` module, native SwiftUI on top. No CocoaPods, no Gradle plugin
+inside Xcode: a Run Script build phase builds the framework and the app links it
+like any other framework.
+
+The four Swift files in `iosApp/iosApp/` are the whole app — the entry point, the
+adapter, the list and the detail screen. Everything about loading, retrying and
+reporting a failure is in Kotlin.
+
+```
+iosApp/
+├── iosApp.xcodeproj/project.pbxproj        app target + UI test target + build phase
+├── iosApp/
+│   ├── RepoBrowserApp.swift               @main, one WindowGroup
+│   ├── HomeModel.swift                    the adapter (see below)
+│   ├── HomeView.swift                     list, loading, error + Retry
+│   └── DetailView.swift                   the pushed destination
+└── iosAppUITests/RepoBrowserUITests.swift tap through and back
+```
+
+### The build phase and the four settings that matter
+
+Add a Run Script phase *before* Compile Sources, with
+`ENABLE_USER_SCRIPT_SANDBOXING = NO`:
+
+```bash
+if [ -z "$JAVA_HOME" ]; then
+  export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+fi
+cd "$SRCROOT/.."
+exec ./gradlew :shared:embedAndSignAppleFrameworkForXcode --no-watch-fs --console=plain
+```
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Build phase, before Compile Sources | the script above | builds `Shared.framework` for whichever SDK and architecture Xcode is building |
+| `ENABLE_USER_SCRIPT_SANDBOXING` | `NO` | otherwise the script cannot read `$SRCROOT/..` and fails with a permission error |
+| `FRAMEWORK_SEARCH_PATHS` | `$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)` | where that Gradle task puts the framework |
+| `OTHER_LDFLAGS` | `-framework Shared` | links it without a file reference for Xcode to maintain |
+
+Deployment target 17.0, because `@Observable` is iOS 17. `JAVA_HOME` is exported
+in the script because Xcode does not read your shell profile, so Gradle would
+therewise fail with `JAVA_HOME is not set`.
+
+The framework is static (`isStatic = true` in `shared/build.gradle.kts`), so there
+is nothing to embed or code-sign separately; the task copies it to the search
+path and links it in.
+
+### Build, install, launch
+
+```bash
+xcodebuild -project iosApp/iosApp.xcodeproj -scheme RepoBrowser \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+  -derivedDataPath /tmp/repobrowser-dd build
+
+xcrun simctl boot 'iPhone 18 Pro'      # headless: no Simulator window required
+xcrun simctl bootstatus 'iPhone 18 Pro' -b
+xcrun simctl install booted \
+  /tmp/repobrowser-dd/Build/Products/Debug-iphonesimulator/RepoBrowser.app
+xcrun simctl launch booted com.example.repobrowser.ios
+sleep 10
+xcrun simctl io booted screenshot /tmp/ios.png
+```
+
+Keep `-derivedDataPath` out of the project: it keeps `DerivedData` out of the
+repository and makes the `.app` path predictable for the commands above.
+
+### Prove the navigation, not just the picture
+
+`simctl` cannot tap, and driving the desktop's mouse is not automation. A UI test
+drives the app through its own accessibility tree instead:
+
+```bash
+xcodebuild test -project iosApp/iosApp.xcodeproj -scheme RepoBrowser \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+  -derivedDataPath /tmp/repobrowser-dd
+```
+
+It waits for the list, taps the first row, asserts the detail text, taps Back and
+asserts the list came back. A green run reads:
+
+```
+Test Case '-[RepoBrowserUITests.RepoBrowserUITests testTappingARowOpensTheDetailAndBackReturns]' passed (9.761 seconds).
+** TEST SUCCEEDED **
+```
+
+### The one piece of interop you have to write
+
+Kotlin `StateFlow` imports into Swift as an opaque protocol, so nothing observes
+it. `shared/src/iosMain/.../ui/HomeStoreIos.kt` fixes that in about twenty lines:
+
+```kotlin
+fun HomeStore.observe(onChange: (UiState<List<Repo>>) -> Unit): Cancellable {
+    val job = CoroutineScope(Dispatchers.Main).launch { state.collect { onChange(it) } }
+    return Cancellable(job)
+}
+```
+
+`HomeModel` then does what the Compose screen does — switch on three states —
+except the cases arrive as casts:
+
+```swift
+nonisolated private static func convert(_ state: any UiState) -> State {
+    if let success = state as? UiStateSuccess<AnyObject> {
+        return .success(success.data as? [Repo] ?? [])
+    }
+    if let failure = state as? UiStateError { return .failure(failure.message) }
+    return .loading
+}
+```
+
+That function is the entire cost of skipping SKIE, which does not yet support
+Kotlin 2.4.
+
+### Three things that bit, all visible in the code comments
+
+1. **A Kotlin property named `description` arrives as `description_`.**
+   `NSObject` already has `description`; the rename is automatic.
+2. **`deinit` cannot read a `@MainActor` stored property.** The observation
+   handle is marked `@ObservationIgnored nonisolated(unsafe)`, which is honest:
+   the only thing done with it is `Job.cancel()`, safe from any thread.
+3. **SwiftUI parses a plain string literal as Markdown.** The detail screen's
+   backticks are styling, so they are absent from the accessibility label the UI
+   test matches on — match a substring instead.
+
+---
+
+## Part 10 — Clean up
 
 ```bash
 adb emu kill                 # stop the emulator; the AVD and app data persist
-rm -f /tmp/f*.png /tmp/shot.png
+xcrun simctl shutdown all    # stop the simulators
+rm -f /tmp/f*.png /tmp/shot.png /tmp/ios*.png
 ```
 
-The AVD, the installed APK and the SDK do not need to be rebuilt next session —
-rerunning `emulator -avd repobrowser_api37` and `adb shell am start ...` is
-enough. Use `-wipe-data` only when you deliberately want a factory-fresh device.
+The AVD, the installed APK, the simulator and the SDK do not need to be rebuilt
+next session — rerunning `emulator -avd repobrowser_api37`, `xcrun simctl boot`
+and the launch commands is enough. Use `-wipe-data` only when you deliberately
+want a factory-fresh device.
