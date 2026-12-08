@@ -10,6 +10,9 @@ import kotlinx.serialization.Serializable
  *
  * Defaults make missing optional fields harmless -- GitHub can omit
  * `description` or `language` entirely.
+ *
+ * This class lives in commonMain, so both the Android app and the iOS app
+ * decode GitHub's JSON with this exact declaration.
  */
 @Serializable
 data class Repo(
@@ -23,6 +26,9 @@ data class Repo(
 ) {
     @Serializable
     data class Owner(val login: String = "")
+
+    /** Convenience so the UI never has to reach into [owner] itself. */
+    val ownerLogin: String get() = owner.login
 }
 
 @Serializable
