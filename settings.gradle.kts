@@ -18,3 +18,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "RepoBrowser"
 include(":app")
+// The Kotlin Multiplatform module: one Kotlin source set compiled twice --
+// once to Android bytecode, once to an iOS framework.
+include(":shared")
