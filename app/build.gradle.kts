@@ -67,8 +67,8 @@ dependencies {
 
     implementation(libs.androidx.navigation.compose)
 
-    implementation(libs.retrofit)
-    implementation(libs.retrofit.converter.kotlinx.serialization)
+    // Typed navigation routes are @Serializable, so the JSON runtime stays;
+    // Retrofit itself is gone now that the network layer lives in :shared.
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
 }
