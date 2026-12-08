@@ -5,57 +5,36 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.repobrowser.data.ApiClient
-import com.example.repobrowser.data.Repo
 import com.example.repobrowser.data.RepoRepository
-import com.example.repobrowser.ui.UiState
-import io.ktor.client.plugins.ResponseException
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import java.io.IOException
+import com.example.repobrowser.ui.HomeStore
 
 /**
  * The Swift equivalent of an `@Observable @MainActor final class HomeViewModel`
- * that holds `private(set) var state: ViewState<[Repo]>`.
+ * that wraps the shared store and exposes `private(set) var state`.
+ *
+ * There are no business rules left in this class. Everything about loading,
+ * retrying and turning a failure into a message lives in [HomeStore], in
+ * `commonMain`, so the iOS app runs exactly the same code. What stays here is
+ * the one thing the shared module cannot own: an Android lifecycle.
  *
  * Differences worth noticing:
- *  - The public state is a read-only [StateFlow]; only this class can emit.
- *  - [viewModelScope] is cancelled automatically when the ViewModel is cleared,
- *    so there is no `Task` to cancel by hand.
- *  - It survives configuration changes (rotation) because the ViewModel is
- *    retained by the framework, not recreated with the composable.
+ *  - [viewModelScope] is handed to the store and cancelled automatically when
+ *    the ViewModel is cleared, so there is no `Task` to cancel by hand.
+ *  - The ViewModel survives configuration changes (rotation) because the
+ *    framework retains it, not because anything here does.
  */
-class HomeViewModel(private val repository: RepoRepository) : ViewModel() {
+class HomeViewModel(repository: RepoRepository) : ViewModel() {
 
-    private val _state = MutableStateFlow<UiState<List<Repo>>>(UiState.Loading)
-    val state: StateFlow<UiState<List<Repo>>> = _state.asStateFlow()
+    private val store = HomeStore(repository, viewModelScope)
+
+    val state = store.state
 
     init {
-        load()
+        store.load()
     }
 
-    /** Called by the retry button and by `init`. */
-    fun load() {
-        _state.value = UiState.Loading
-        viewModelScope.launch {
-            val result: UiState<List<Repo>> = try {
-                UiState.Success(repository.popularKotlinRepos())
-            } catch (e: IOException) {
-                UiState.Error(e.message ?: "Network unavailable")
-            } catch (e: ResponseException) {
-                // Ktor's counterpart of Retrofit's HttpException: any non-2xx
-                // answer, carrying the status the server actually returned.
-                UiState.Error("HTTP ${e.response.status.value}: ${e.response.status.description}")
-            }
-            // Deliberately no `catch (Exception)`: anything else is a bug in our own
-            // code (a decoding mismatch, say) and should crash loudly. A blanket catch
-            // would also swallow CancellationException, which breaks coroutine
-            // cancellation -- the equivalent of catching a Swift Task's cancellation
-            // and reporting it as a network failure.
-            _state.value = result
-        }
-    }
+    /** Called by the retry button. */
+    fun load() = store.load()
 
     companion object {
         /**
