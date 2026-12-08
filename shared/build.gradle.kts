@@ -41,7 +41,10 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation(libs.kotlinx.coroutines.core)
+            // `api`: HomeStore's constructor takes a CoroutineScope and its state
+            // property is a StateFlow, so these types are part of the public
+            // surface the Android app and the iOS framework both see.
+            api(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             // `api`, not `implementation`: HttpClient is a parameter of
             // GitHubApi's public constructor, so Ktor is part of this module's
