@@ -43,7 +43,11 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
-            implementation(libs.ktor.client.core)
+            // `api`, not `implementation`: HttpClient is a parameter of
+            // GitHubApi's public constructor, so Ktor is part of this module's
+            // public surface and :app needs its types to compile -- the catch
+            // clause in HomeViewModel names ResponseException.
+            api(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
         }

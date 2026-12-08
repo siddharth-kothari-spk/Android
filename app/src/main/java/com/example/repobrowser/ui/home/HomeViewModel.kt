@@ -8,11 +8,11 @@ import com.example.repobrowser.data.ApiClient
 import com.example.repobrowser.data.Repo
 import com.example.repobrowser.data.RepoRepository
 import com.example.repobrowser.ui.UiState
+import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import retrofit2.HttpException
 import java.io.IOException
 
 /**
@@ -43,8 +43,10 @@ class HomeViewModel(private val repository: RepoRepository) : ViewModel() {
                 UiState.Success(repository.popularKotlinRepos())
             } catch (e: IOException) {
                 UiState.Error(e.message ?: "Network unavailable")
-            } catch (e: HttpException) {
-                UiState.Error("HTTP ${e.code()}: ${e.message()}")
+            } catch (e: ResponseException) {
+                // Ktor's counterpart of Retrofit's HttpException: any non-2xx
+                // answer, carrying the status the server actually returned.
+                UiState.Error("HTTP ${e.response.status.value}: ${e.response.status.description}")
             }
             // Deliberately no `catch (Exception)`: anything else is a bug in our own
             // code (a decoding mismatch, say) and should crash loudly. A blanket catch
