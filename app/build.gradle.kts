@@ -50,6 +50,10 @@ android {
 }
 
 dependencies {
+    // The Kotlin Multiplatform module. Right now it is empty, so this line
+    // only proves the two modules link; the data layer moves into it next.
+    implementation(project(":shared"))
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
