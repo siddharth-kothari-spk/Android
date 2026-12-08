@@ -8,19 +8,9 @@ It exists so you can read Android code the way you read your own Swift code:
 every file below is the near-equivalent of a file you would already have in an
 iOS project.
 
-```
-./gradlew installDebug        # build + install on a running emulator/device
-```
-
-Requires `JAVA_HOME` pointing at a JDK 17+ and `ANDROID_HOME` at an installed
-SDK with `platforms;android-37.1` and `build-tools;36.0.0`.
-
-A virtual device named `repobrowser_api37` (API 37 arm64) is already created:
-
-```
-$ANDROID_HOME/emulator/emulator -avd repobrowser_api37 &
-adb shell am start -n com.example.repobrowser/.MainActivity
-```
+Setup, build, emulator and verification steps live in
+[`docs/SETUP.md`](docs/SETUP.md) — from an empty machine to all three states
+witnessed on a device.
 
 ## File map
 
