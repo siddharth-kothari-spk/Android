@@ -90,28 +90,57 @@ sdk.dir=/Users/<you>/Library/Android/sdk
 
 ## Part 2 — Know the scaffold
 
-Eleven Kotlin/XML files, deliberately small. Each one has a Swift counterpart —
-that mapping is what [`README.md`](../README.md) in the project is for.
+Thirteen Kotlin/XML files across two modules, deliberately small. Each one has a
+Swift counterpart — that mapping is what [`README.md`](../README.md) in the
+project is for.
+
+Two modules, and the split is the whole point:
+
+- **`shared/`** is a Kotlin Multiplatform library. Everything about the data and
+  the loading rules lives here, written once, compiled for Android *and* for the
+  iOS framework. It knows nothing about Compose, `ViewModel` or `UIViewController`.
+- **`app/`** is the Android UI. It depends on `shared` and adds only what is
+  Android-specific.
 
 ```
+shared/src/commonMain/kotlin/com/example/repobrowser/    <- also built for iOS
+├── data/Repo.kt                       struct Repo: Decodable
+├── data/GitHubApi.kt                  protocol GitHubAPI (async throws)
+├── data/ApiClient.kt                  static let session + shared JSONDecoder
+├── data/RepoRepository.kt             struct RepoService
+├── ui/UiState.kt                      enum ViewState<T>
+└── ui/HomeStore.kt                    @Observable store: load, retry, errors
+
 app/src/main/
-├── AndroidManifest.xml                  Info.plist + @main registration
-├── res/values/{strings,themes}.xml      Localizable.strings + theme
+├── AndroidManifest.xml                Info.plist + @main registration
+├── res/values/{strings,themes}.xml    Localizable.strings + theme
 └── java/com/example/repobrowser/
-    ├── MainActivity.kt                  @main App + root UIHostingController
-    ├── navigation/AppNavHost.kt         NavigationStack + navigationDestination
-    ├── ui/UiState.kt                    enum ViewState<T>
-    ├── ui/home/HomeViewModel.kt         @Observable @MainActor view model
-    ├── ui/home/HomeScreen.kt            HomeView: View
-    ├── ui/detail/DetailScreen.kt        DetailView: View
-    ├── ui/theme/Theme.kt                preferredColorScheme wrapper
-    └── data/{Repo,GitHubApi,ApiClient,RepoRepository}.kt
-                                         Codable model, async protocol,
-                                         shared URLSession, service struct
+    ├── MainActivity.kt                @main App + root UIHostingController
+    ├── navigation/AppNavHost.kt       NavigationStack + navigationDestination
+    ├── ui/home/HomeViewModel.kt       thin wrapper that owns the store
+    ├── ui/home/HomeScreen.kt          HomeView: View
+    ├── ui/detail/DetailScreen.kt      DetailView: View
+    └── ui/theme/Theme.kt              preferredColorScheme wrapper
 ```
+
+Three deliberate consequences of that split, all of them visible in the files
+above:
+
+1. **No Retrofit.** Retrofit generates its implementation from an annotated
+   interface on the JVM, which is impossible in `commonMain`, so `GitHubApi` is
+   an ordinary class calling Ktor's `HttpClient`. `suspend fun` is unchanged and
+   still reads like an `async throws` method at the call site.
+2. **No engine in shared code.** `ApiClient` never names OkHttp or Darwin; Ktor
+   picks one from whichever platform's dependency is on the classpath.
+3. **No `viewModelScope` in the store.** It is an Android-only extension, so
+   `HomeStore` takes a `CoroutineScope` as a parameter. `HomeViewModel` passes
+   its own `viewModelScope`; the iOS app passes a scope it owns. The ViewModel
+   keeps no business rules — it is a wrapper.
 
 `gradle/libs.versions.toml` is `Package.swift`; `app/build.gradle.kts` is the
-target + deployment target + linked frameworks.
+target + deployment target + linked frameworks; `shared/build.gradle.kts` is the
+`Package.swift` target list for the same code compiled a second time, plus the
+framework Xcode will link.
 
 ---
 
@@ -252,8 +281,8 @@ text="Unable to resolve host "api.github.com": No address associated with hostna
 text="Retry"
 ```
 
-That message is the `IOException` branch of `HomeViewModel.load()`; the button
-calls the same `load()`. Note the escaping trap: that text contains quotes of its
+That message is the `IOException` branch of `HomeStore.fetch()` in `:shared`; the
+button calls the same `HomeStore.load()` that the screen calls on first show. Note the escaping trap: that text contains quotes of its
 own, so a naive `grep 'text="[^"]+"'` can miss it — read the screenshot when the
 dump looks empty.
 
@@ -325,7 +354,8 @@ its first draft:
 2. **Never `catch (e: Exception)` in a coroutine.** It swallows
    `CancellationException` and breaks cancellation — the equivalent of catching a
    Swift `Task`'s cancellation and reporting it as a network failure. Catch
-   `IOException` and `HttpException`, and let real bugs crash loudly.
+   `IOException` and Ktor's `ResponseException` — that is exactly what
+   `HomeStore.fetch()` does — and let real bugs crash loudly.
 
 ---
 
