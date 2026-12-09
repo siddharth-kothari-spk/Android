@@ -18,6 +18,10 @@ Setup and verification steps live in [`docs/SETUP.md`](docs/SETUP.md) — from a
 empty machine to both apps observed on a device and a simulator, including the
 failures that cost time.
 
+How the shared logic got here, phase by phase, is in
+[`docs/WORK-AND-DECISIONS.md`](docs/WORK-AND-DECISIONS.md): what each phase
+changed, the proof it worked, and every decision with its pros and cons.
+
 ## File map
 
 The iOS column is what runs that same piece of logic, or the Swift file that is
