@@ -3,6 +3,7 @@ package dev.learning.expenses
 import android.app.Activity
 import android.os.Bundle
 import android.widget.TextView
+import java.math.BigDecimal
 
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -11,6 +12,8 @@ class MainActivity : Activity() {
         val name = displayName("Siddharth")
         val total = totalRupees(amounts)
         val remainingBudget = remainingBudget(100, amounts)
+        checkBigDecimal()
+
         setContentView(TextView(this).apply {
             textSize = 22f
             setPadding(64, 160, 64, 64)
