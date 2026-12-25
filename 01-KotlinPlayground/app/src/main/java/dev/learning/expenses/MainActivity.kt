@@ -9,7 +9,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val amounts = listOf(120L, 80L, 250L, 300)
-        val name = displayName("Siddharth")
+        val name = displayName(" Sidd harth ")
         val total = totalRupees(amounts)
         val remainingBudget = remainingBudget(100, amounts)
         checkBigDecimal()

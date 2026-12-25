@@ -5,7 +5,26 @@ import java.math.BigDecimal
 // Day 1 uses whole rupees. Each amount is an expense, not a refund.
 fun totalRupees(amounts: List<Long>): Long = amounts.sum()
 
-fun displayName(name: String?): String = name?.trim().orEmpty().ifBlank { "Guest" }
+fun displayName(name: String?): String {
+    return name?.trim().orEmpty().ifBlank { "Guest" }
+
+    /*
+    Expression	                    Purpose	Return type
+    name	                        Nullable input	String?
+    name?.trim()	                Remove surrounding whitespace if present	String?
+    .orEmpty()	                    Convert null to empty string	String
+    ".ifBlank { ""Guest"" }"	    Supply fallback for blank text	String
+
+Expected behaviour
+    Input	                    Output
+    """Siddharth"""	        """Siddharth"""
+    """  Siddharth  """	    """Siddharth"""
+    null	                """Guest"""
+    """"""	                """Guest"""
+    """   """	            """Guest"""
+Notice that using only name ?: "Guest" would leave empty and whitespace-only strings unchanged.
+     */
+}
 
 // Your turn: implement remainingBudget(budget: Long, amounts: List<Long>): Long
 // Preserve a negative result when spending exceeds the budget.
