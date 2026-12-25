@@ -24,6 +24,7 @@ fun checkBigDecimal(): Unit {
     print(BigDecimal("0.01")) // 0.01
     print("\n")
     println(total) // 900.25
+    print(" test \n")
 }
 /*
 NOTES:
@@ -111,3 +112,57 @@ BigDecimal(0.1)    // Floating-point precision error
 
 
  */
+
+
+// Nullable safety:
+    // # Nullable types
+        var name = "Siddharth"
+        var name2: String? = null
+       // var name3: String = null // Null cannot be a value of a non-null type 'String'.
+
+
+fun nullSafetyMethod() {
+    // # Safe call operator - ?.
+    val name4: String? = null
+    val nameLength = name4?.length
+
+
+    // # Elvis operator — ?:
+    val disp = name4 ?: "empty"
+    val length2 = name4?.length ?: 0
+    println("length2 = $length2")
+
+    // return and throw can appear on the right side of the Elvis operator.
+    // behaviour similar to Swift's guard let
+    val name5 = name4 ?: return
+}
+
+fun processUser(name: String?) {
+    //val validName = name ?: return
+    val validName = name
+        ?: throw IllegalArgumentException("Name required")
+    println(validName.uppercase())
+
+    val length = name!!.length // If name is null, this crashes at runtime.
+
+}
+
+fun printName(name: String?) {
+    if (name != null) {
+        // Inside the if block, Kotlin understands that name is non-null.
+        println(name.length)
+        println(name.uppercase())
+    }
+}
+
+fun scopeFunction() {
+    val name: String? = "Kothari"
+
+    name?.let {
+        println(it.uppercase())
+        println(it.length)
+    }
+    // The lambda runs only when name is non-null.
+    //
+    //it is the implicit lambda parameter, similar to $0 in Swift.
+}

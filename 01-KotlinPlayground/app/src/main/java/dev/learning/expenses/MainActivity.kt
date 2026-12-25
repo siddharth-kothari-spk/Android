@@ -13,6 +13,12 @@ class MainActivity : Activity() {
         val total = totalRupees(amounts)
         val remainingBudget = remainingBudget(100, amounts)
         checkBigDecimal()
+        nullSafetyMethod()
+        processUser(name)
+        //processUser(null)
+        printName(name)
+        //printName(null)
+        scopeFunction()
 
         setContentView(TextView(this).apply {
             textSize = 22f
