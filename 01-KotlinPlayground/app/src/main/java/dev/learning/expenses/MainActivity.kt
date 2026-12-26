@@ -13,12 +13,41 @@ class MainActivity : Activity() {
         val total = totalRupees(amounts)
         val remainingBudget = remainingBudget(100, amounts)
         checkBigDecimal()
-        nullSafetyMethod()
-        processUser(name)
+        //nullSafetyMethod()
+        //processUser(name)
         //processUser(null)
-        printName(name)
+        //printName(name)
         //printName(null)
-        scopeFunction()
+        //scopeFunction()
+
+        println(normalizeCategory("Food"))
+        println(normalizeCategory("Travel"))
+        println(normalizeCategory(" "))
+        println(normalizeCategory(""))
+        println("\n")
+        println(parseExpenseAmount("1000"))
+        println(parseExpenseAmount(" 1000 "))
+        println(parseExpenseAmount("-1000"))
+        println(parseExpenseAmount("1000.0"))
+        println(parseExpenseAmount("0"))
+        println(parseExpenseAmount("xyz"))
+        println(parseExpenseAmount(""))
+        println(parseExpenseAmount(" "))
+        println("\n")
+
+        println(calcRemainingBudget("1000", listOf(120L, 80L, 250L)))
+        println(calcRemainingBudget("100", listOf(120L, 80L, 250L)))
+        println(calcRemainingBudget("abc", listOf(120L, 80L, 250L)))
+        println(calcRemainingBudget(" ", listOf(120L, 80L, 250L)))
+        println(calcRemainingBudget("", listOf(120L, 80L, 250L)))
+        println(calcRemainingBudget(budget = null, listOf(120L, 80L, 250L)))
+        println("\n")
+
+        processUser2(name)
+        processUser2(null)
+
+
+
 
         setContentView(TextView(this).apply {
             textSize = 22f
