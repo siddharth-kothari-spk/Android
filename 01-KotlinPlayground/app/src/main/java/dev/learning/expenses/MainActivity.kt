@@ -13,7 +13,7 @@ class MainActivity : Activity() {
         val total = totalRupees(amounts)
         val remainingBudget = remainingBudget(100, amounts)
         checkBigDecimal()
-        //nullSafetyMethod()
+    /*    //nullSafetyMethod()
         //processUser(name)
         //processUser(null)
         //printName(name)
@@ -46,7 +46,7 @@ class MainActivity : Activity() {
         processUser2(name)
         processUser2(null)
 
-
+*/
 
 
         setContentView(TextView(this).apply {
@@ -56,5 +56,38 @@ class MainActivity : Activity() {
 
             //text = "Half amount: ${total / 2}"
         })
+
+
+
+        val lunch = Expense(
+            title = "Lunch",
+            amount = 250L,
+            category = "food"
+        )
+
+
+        val netflix = Expense(
+            title = "Netflix",
+            amount = 649L,
+            category = "entertainment",
+            isRecurring = true
+        )
+
+        netflix.notes = "has notes now"
+        println(netflix.hasNotes)
+
+        val rent = Expense(
+            title = "Rent",
+            amount = 25000L,
+            category = "housing",
+            isRecurring = true,
+            notes = "Monthly house rent"
+        )
+
+        listOf(lunch, netflix, rent).forEach {
+            it.printExpenseDetails()
+        }
+
+
     }
 }
