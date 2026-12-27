@@ -88,6 +88,36 @@ class MainActivity : Activity() {
             it.printExpenseDetails()
         }
 
+        val expense1 = Expense.create("Lunch", "250")
+        val expense2 = Expense.create(" Lunch", "250")
+        val expense3 = Expense.create(title = null, "250")
+        val expense4 = Expense.create(" ", "250")
+        val expense5 = Expense.create("Lunch", "-100")
+        val expense6 = Expense.create("Food", "0")
+        println(expense1?.title)
+        println(expense2?.title)
+        println(expense3?.title)
+        println(expense4?.title)
+        println(expense5?.title)
+        println(expense6?.title)
+
+
+        ExpenseManager.addExpense(lunch)
+        ExpenseManager.addExpense(netflix)
+        ExpenseManager.addExpense(rent)
+
+        println(ExpenseManager.totalExpenses())
+        println(ExpenseManager.totalYearlyExpenses())
+        println(ExpenseManager.getExpenses().size)
+        println(ExpenseManager.expensiveExpenses())
+        val snap = ExpenseManager.getExpenses()
+        println("before clear snap: ${snap.size}")
+        ExpenseManager.clear()
+        println("after clear snap: ${snap.size}")
+        println(ExpenseManager.getExpenses().size)
+
+
+
 
     }
 }

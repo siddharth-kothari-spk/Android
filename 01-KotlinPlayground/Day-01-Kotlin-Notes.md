@@ -3,7 +3,7 @@
 **Project** — `01-KotlinPlayground`  
 **Package** — `dev.learning.expenses`
 
-These notes follow the expense calculator in `Expenses.kt`. The examples use whole rupees. Exercises 1–3 are complete. Exercise 4 covers companion objects, factories and singletons.
+These notes follow the expense calculator in `Expenses.kt`. The examples use whole rupees. Exercises 1–3 are complete. Exercise 4.1 is complete and covers companion objects, factories and singletons.
 
 ## 1. Find your way around Android Studio
 
@@ -417,9 +417,156 @@ listOf(lunch, netflix, rent).forEach { it.printExpenseDetails() }
 - [x] Check yearly amounts for lunch (₹250 once), Netflix (₹649 monthly) and rent (₹25,000 monthly). Expect ₹250, ₹7,788 and ₹300,000 respectively.
 - [ ] On Day 2, move the validation and budget edge cases into permanent JUnit tests.
 
+## 9. Session 6 — Objects and companion objects
 
-## 9. Next practice session
+The call `lunch.printExpenseDetails()` needs a particular expense. A factory such as `Expense.create(...)` runs before you have an expense. A manager such as `ExpenseManager` can hold several expenses. Choosing which object owns the operation determines how you call it.
 
-- [ ] Move the threshold and months per year into companion constants.
-- [ ] Add a nullable `Expense.create()` factory and an `ExpenseManager` singleton.
-- [ ] Check totals of ₹25,899 and ₹308,038 annually, then clear the manager.
+| Kotlin construct | When to use it | Swift comparison |
+|---|---|---|
+| Instance method | Read or change one expense | Instance method |
+| `object` declaration | Share a single manager within the app process | `static let shared` |
+| `companion object` | Group a type’s constants and factories | `static` members |
+| `object : Interface` | Implement a callback at the point of use | A small protocol-conforming helper |
+
+The snippets below show the intended Exercise 4 design. See the review at the end for remaining changes.
+
+### 6.1 Object declarations and singletons
+
+```kotlin
+object ExpenseManager {
+    private val expenses = mutableListOf<Expense>()
+
+    fun addExpense(expense: Expense) {
+        expenses.add(expense)
+    }
+
+    fun getExpenses(): List<Expense> = expenses.toList()
+    fun totalExpenses(): Long = expenses.sumOf { it.amount }
+    fun clear() = expenses.clear()
+}
+```
+
+Call `ExpenseManager.addExpense(lunch)` directly. Kotlin initializes the object on first access and makes initialization thread-safe. Concurrent writes to the list still need coordination.
+
+`toList()` takes a shallow snapshot. Clearing the manager leaves the snapshot’s entries in place, but both lists reference the same expense objects. Editing `lunch.notes` is visible through either list.
+
+**Android lifecycle** — The singleton survives Activity recreation within the same process. Repeatedly adding sample data in `onCreate()` can produce duplicates. Clear the manager before each demo. Process death discards its in-memory data. Avoid holding an Activity or View in the singleton because the singleton can outlive the screen.
+
+### 6.2 Companion objects
+
+A companion is an object associated with a class. You can access its members through the class name, pass the companion as a value and have it implement an interface. A class can declare one companion.
+
+For `Expense`, the threshold and months per year are shared. The amount and recurrence flag belong to each instance. Use the companion shown in section 6.4 with these instance members.
+
+```kotlin
+val isExpensive: Boolean
+    get() = amount > EXPENSIVE_THRESHOLD
+
+fun yearlyExpense(): Long =
+    if (isRecurring) amount * MONTHS_PER_YEAR else amount
+```
+
+From outside the class, use `Expense.EXPENSIVE_THRESHOLD`. Keep `printExpenseDetails()` on the instance because it reads that expense’s properties.
+
+### 6.3 Choosing between val and const val
+
+| Feature | `val` | `const val` |
+|---|---|---|
+| Initial value | Can be computed at runtime | Must be a compile-time constant |
+| Type | Any type | Non-null primitive type or `String` |
+| Placement | Local, instance, object or top-level | Top-level, object or companion |
+| Custom getter | Allowed on properties | Unavailable |
+
+```kotlin
+const val APP_NAME = "Expense Tracker"          // Top-level constant
+val startedAt = System.currentTimeMillis()     // Calculated at runtime
+```
+
+A `val` prevents reassignment. The manager’s `val expenses` still refers to a mutable list.
+
+### 6.4 Nullable factory methods
+
+Swift’s `init?` can fail by returning `nil`. In Kotlin, a factory can return `Expense?`. Keep the existing public constructor and its `init` checks for this exercise. The factory handles invalid form input before calling the constructor.
+
+```kotlin
+// Inside Expense
+companion object {
+    const val EXPENSIVE_THRESHOLD = 1_000L
+    const val MONTHS_PER_YEAR = 12
+
+    fun create(
+        title: String?,
+        amount: String?,
+        category: String? = null,
+        isRecurring: Boolean = false
+    ): Expense? {
+        val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val rupees = parseExpenseAmount(amount) ?: return null
+        return Expense(
+            title = cleanTitle,
+            amount = rupees,
+            category = category?.trim().orEmpty().ifBlank { "OTHER" },
+            isRecurring = isRecurring
+        )
+    }
+}
+```
+
+```kotlin
+val coffee = Expense.create("  Coffee  ", "100")
+println(coffee?.title)                     // Coffee
+println(coffee?.category)                  // OTHER
+println(Expense.create("Rent", "abc"))     // null
+println(Expense.create("   ", "100"))      // null
+```
+
+The factory uses `"OTHER"` for a missing category to match the constructor default. The standalone `normalizeCategory()` function uses `"UNCATEGORIZED"` for blank input. A private constructor would force callers to use a factory and require changing the existing direct calls in `MainActivity`.
+
+### 6.5 Object expressions and anonymous callbacks
+
+```kotlin
+interface ExpenseListener {
+    fun onExpenseAdded(expense: Expense)
+}
+
+val listener = object : ExpenseListener {
+    override fun onExpenseAdded(expense: Expense) {
+        println("Added ${expense.title}")
+    }
+}
+```
+
+Call `listener.onExpenseAdded(lunch)` to print `Added Lunch`. Each evaluation of the object expression creates a new instance. This is useful for one-off Android callbacks, especially when several interface methods need implementations.
+
+### 6.6 Exercise 4 checklist
+
+
+- [x] Move the threshold and months per year into companion constants.
+- [x] Add a nullable `Expense.create()` factory and an `ExpenseManager` singleton.
+- [x] Check totals of ₹25,899 and ₹308,038 annually, then clear the manager.
+- [x] Verify that missing titles, blank titles and invalid amounts return null.
+- [x] Verify that the expense snapshot contains three entries, only rent is expensive and the manager is empty after clearing.
+
+### 6.7 Exercise 4.1 verification
+
+The debug build and four existing JUnit tests passed. Separate checks of the compiled code confirmed all seven original factory examples and the manager totals for directly constructed expenses.
+
+| Creation path | Netflix annual cost | Explanation |
+|---|---:|---|
+| Direct constructor with recurrence enabled | ₹7,788 | The constructor receives true. |
+| Factory with recurrence enabled | ₹7,788 | Forwarding isRecurring fixed the original ₹649 result. |
+
+- [x] Forward `isRecurring = isRecurring` from the factory. Repeat the Netflix check through both paths.
+- [x] Replace `"250L"` with `"250"` in MainActivity. The L suffix belongs to Kotlin numeric literals. In a string it is an extra character and parsing returns null. Use a valid amount when testing a bad title.
+- [x] Return `expenses.toList()` from `getExpenses()` and `expenses.filter { it.isExpensive }` from `expensiveExpenses()`. Read `.size` at the call site. Save a snapshot before clearing and check that it retains three items.
+- [x] Rename `totalTearlyExpenses()` to `totalYearlyExpenses()` at the declaration and call site.
+
+All 19 separate checks passed. With factory-created expenses, the total was ₹25,899 and annual spending was ₹308,038. Only rent exceeded ₹1,000. After clearing, the manager contained zero entries and the snapshot retained three. Editing Netflix notes also changed the notes visible through the snapshot because both referenced the same object.
+
+### Day 1 self-assessment
+
+1. Why does a string containing `250L` fail while the Kotlin literal `250L` works?
+2. Why did the manager’s annual total pass despite the factory bug?
+3. What happens to a list snapshot after clearing the manager? What happens if you edit an expense’s notes?
+4. Why can a private `val` hold a list that supports `add` and `clear`?
+5. When can an Activity be recreated while the singleton still contains the previous expenses?
