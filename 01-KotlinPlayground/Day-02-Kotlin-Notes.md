@@ -1,0 +1,207 @@
+# Day 2 · Idiomatic Kotlin for an iOS developer
+
+**Project** — `01-KotlinPlayground`  
+**Package** — `dev.learning.expenses`
+
+Session 1 is complete. Session 2 is in progress. The examples below are independent snippets. The playground’s production `Expense` remains a regular class.
+
+## 1. Session 1 — What a snapshot preserves
+
+```kotlin
+val lunch = Expense("Lunch", 250L, notes = "Original")
+val items = mutableListOf(lunch)
+val snapshot = items.toList()
+
+lunch.notes = "Updated"
+items.clear()
+
+println(items.size)             // 0
+println(snapshot.size)          // 1
+println(snapshot.first().notes) // Updated
+```
+
+Trace two things separately. Which list contains the entry? Which object does that entry point to?
+
+- `toList()` captures the entries at that moment. Clearing the source leaves the snapshot intact.
+- Both lists initially point to the same lunch. Changing its notes is visible through the snapshot. Clearing the list removes its reference to lunch. Both `lunch` and the snapshot still reach the object.
+- A Swift struct with a String property would preserve “Original” in the array. A struct containing a class instance can still share that instance. Value semantics alone do not guarantee a recursive deep copy.
+
+## 2. Null, empty and blank strings
+
+```kotlin
+fun displayName(name: String?): String =
+    name?.trim()?.ifBlank { null } ?: "Unknown"
+```
+
+| Input | After `?.trim()` | After `?.ifBlank { null }` | Result |
+|---|---|---|---|
+| `null` | `null` | skipped, still `null` | `"Unknown"` |
+| `""` | `""` | `null` | `"Unknown"` |
+| `"   "` | `""` | `null` | `"Unknown"` |
+| `"  Siddharth  "` | `"Siddharth"` | `"Siddharth"` | `"Siddharth"` |
+
+Kotlin’s `?:` works like Swift’s `??`. Only null triggers the fallback. A null receiver skips the safe call, so `name?.trim()?.ifBlank { "Unknown" }` can still return null.
+
+| Function | What the lambda supplies | Example |
+|---|---|---|
+| `ifBlank` | A replacement, with no lambda argument | `"   ".ifBlank { "Kotlin" }` returns `"Kotlin"` |
+| `takeIf` | A Boolean condition on `it` | `"Android".takeIf { it.length > 10 }` returns null |
+
+The equivalent predicate version is `name?.trim()?.takeIf { it.isNotEmpty() } ?: "Unknown"`. Trimming first matters because a space counts as a character.
+
+## 3. Parsing positive whole rupees
+
+```kotlin
+fun parseAmount(input: String?): Long? =
+    input?.trim()?.toLongOrNull()?.takeIf { it > 0 }
+```
+
+| Input | First step that determines the outcome |
+|---|---|
+| `null` | Safe call skips the chain |
+| `""`, `"   "` | Trimming yields an empty string. Parsing returns null |
+| `" 250 "` | Parsing yields 250 and validation keeps it |
+| `"250L"`, `"12.50"` | Parsing fails. The Kotlin literal suffix and decimal point are invalid here |
+| `"0"`, `"-100"` | Parsing succeeds. The positive amount check rejects the value |
+| `"9223372036854775808"` | Parsing fails because this exceeds `Long.MAX_VALUE` by one |
+
+Kotlin `Long` corresponds to Swift `Int64`. Distinguish a valid number that fails a business rule from text that never becomes a number.
+
+## 4. Session 2 — Equality and identity
+
+`==` uses null-safe equality. For a non-null left operand it calls `equals()`. The default inherited from `Any` checks identity. `===` always checks whether two references denote the same instance, like Swift class identity.
+
+```kotlin
+data class Expense(val name: String, var amount: Long)
+
+val a = Expense("Lunch", 250L)
+val b = a
+val c = a.copy()
+val d = a.copy(amount = 500L)
+
+println(a == c)  // true
+println(a === c) // false
+b.amount = 1000L
+println(listOf(a.amount, b.amount, c.amount, d.amount)) // [1000, 1000, 250, 500]
+println(a == c)  // false
+```
+
+Four variables point to three expenses. Only `a` and `b` share an expense. A `val` fixes the reference while the object's `var` properties remain writable.
+
+| Two separately constructed Lunch expenses of ₹250 | Regular class with defaults | Data class above |
+|---|---|---|
+| `==` | false | true |
+| `===` | false | false |
+| Printed form on the JVM | Class name, @ and hexadecimal hash | `Expense(name=Lunch, amount=250)` |
+
+A data class remains a reference type. Kotlin generates `equals()`, `hashCode()`, `toString()`, `copy()` and `componentN()` using primary constructor properties. Equal objects must have equal hash codes. Matching hash codes alone cannot prove equality.
+
+## 5. Shallow copies and mutable tags
+
+```kotlin
+data class Expense(val name: String, val amount: Long, val tags: MutableList<String>)
+
+val a = Expense("Lunch", 250L, mutableListOf("Food", "Office"))
+val b = a.copy()
+val c = a.copy(tags = a.tags.toMutableList())
+```
+
+```text
+a → Expense A → List 1 [Food, Office]
+b → Expense B ↗
+c → Expense C → List 2 [Food, Office]
+```
+
+The named argument on the left selects the property to replace. On the right, `a.tags` identifies the source list. Swift arrays provide value semantics through copy-on-write. Kotlin's mutable list can be shared directly.
+
+Now run `b.tags.add("Personal")`. Both A and B see the addition. C retains the original two tags.
+
+| Comparison | Before | After |
+|---|---|---|
+| `a == b` | true | true |
+| `a === b` | false | false |
+| `a.tags === b.tags` | true | true |
+| `a == c` | true | false |
+| `a === c` | false | false |
+| `a.tags == c.tags` | true | false |
+| `a.tags === c.tags` | false | false |
+
+For this example the extra list copy is sufficient because strings are immutable. A list of mutable objects would still share those elements. When predicting a result, draw one arrow per reference and check identity separately at each level.
+
+## 6. Session 2 — Where notes are declared
+
+```kotlin
+data class Expense(val name: String, val amount: Long) {
+    var notes: String? = null
+}
+
+val a = Expense("Lunch", 250L)
+val b = Expense("Lunch", 250L)
+a.notes = "Office lunch"
+b.notes = "Personal lunch"
+val c = a.copy()
+```
+
+Exercise 5 scored 4/6. Both `a == b` and `a == c` are true. Both identity checks are false. Printing a gives `Expense(name=Lunch, amount=250)`. The two corrections are that `copy()` creates a distinct instance and the body initializer sets `c.notes` to null. Generated equality, hashing, printing, copying and destructuring use only primary constructor properties.
+
+## 7. Notes as part of the expense value
+
+For two ₹250 Food expenses, “Lunch” versus “Dinner” matters to the summary. Including notes in the primary constructor lets generated equality distinguish these values. A separate stable ID can identify a transaction across edits if needed.
+
+A HashSet uses the hash at insertion to organize lookup. Changing a constructor var such as notes can change the hash while the entry stays in its old location. Iteration can show the edited expense even when contains or remove fails. Shared references see the edit. Other independent expenses remain unchanged.
+
+Prefer immutable properties for values stored in a set. Replace the old value explicitly when editing.
+
+```kotlin
+data class Expense(val name: String, val amount: Long, val notes: String? = null)
+val lunch = Expense("Food", 250L, "Lunch")
+val expenses = hashSetOf(lunch)
+val dinner = lunch.copy(notes = "Dinner")
+expenses.remove(lunch)
+expenses.add(dinner)
+```
+
+## 8. Session 2 — Positional destructuring
+
+Exercise 6. All three output predictions and both inferred types were correct.
+
+```kotlin
+val expense = Expense("Netflix", 649L, "Monthly")
+val (amount, name, notes) = expense
+```
+
+| Local variable | Generated call | Inferred type | Printed value |
+|---|---|---|---|
+| `amount` | `expense.component1()` | `String` | Netflix |
+| `name` | `expense.component2()` | `Long` | 649 |
+| `notes` | `expense.component3()` | `String?` | Monthly |
+
+With positional destructuring, the primary constructor order determines which property each variable receives. Like Swift tuple unpacking, local names can be misleading. Use `val (name, amount, notes) = expense` for clarity. Use `_` to skip a position.
+
+## 9. ExpenseRecord practical — first review
+
+The offline debug build and four existing JUnit tests passed. Gradle executed 11 tasks and marked 30 up-to-date. Separate temporary JVM checks confirmed ₹649 monthly gives ₹7,788 annually, ₹250 once stays ₹250, and nonpositive amounts are rejected.
+
+The demo added “documentaries” to both the regular copy and original. The independent list kept its original three tags. Both copies printed null for notes. Only the regular copy should lose the notes in this exercise.
+
+Next corrections in ExpenseRecord.kt
+
+- Reject a whitespace-only name such as `"   "` even when the amount is valid.
+- Preserve notes in independentCopy() while keeping the separate tags list.
+- Make tags a val. Populate the list without replacing the reference in the demo.
+
+Recheck after corrections. The four permanent tests do not cover ExpenseRecord.
+
+### First recheck
+
+Debug build and all four permanent tests passed again (10 tasks executed, 31 up-to-date). The demo threw IllegalArgumentException at ExpenseRecord.kt line 17. The current condition accepts empty and whitespace-only names and rejects Lunch. Remember that require needs the condition for a valid input. The independent copy now explicitly preserves notes. The constructor takes tags directly, so its property can now be a val. Recheck both changes before closing Session 2.
+
+### Final recheck — Session 2 complete
+
+The debug build succeeded (13 tasks executed, 28 up-to-date). All four permanent JUnit tests passed, none skipped. Temporary JVM checks confirmed that `require(name.isNotBlank())` rejects empty and whitespace-only names, Lunch rejects zero and negative amounts, and ₹250 once stays ₹250. Netflix costs ₹7,788 annually.
+
+The demo ran successfully. The original and regular copy shared four tags after adding documentaries. The independent copy retained three tags and the original notes. The regular copy had null notes. Declaring tags as a val fixes the reference while still allowing add(). Two obsolete comments remain as optional cleanup.
+
+## 10. Session 3 — Expense categories
+
+Kotlin enum entries represent a fixed set of choices. Like Swift enum cases, they can be handled exhaustively. A Kotlin when expression returning a value must cover every possible input.

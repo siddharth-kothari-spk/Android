@@ -58,7 +58,7 @@ class MainActivity : Activity() {
         })
 
 
-
+/*
         val lunch = Expense(
             title = "Lunch",
             amount = 250L,
@@ -115,6 +115,10 @@ class MainActivity : Activity() {
         ExpenseManager.clear()
         println("after clear snap: ${snap.size}")
         println(ExpenseManager.getExpenses().size)
+
+        */
+
+        demonstrateFunction()
 
 
 
