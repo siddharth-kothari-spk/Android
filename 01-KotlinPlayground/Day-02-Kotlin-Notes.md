@@ -205,3 +205,52 @@ The demo ran successfully. The original and regular copy shared four tags after 
 ## 10. Session 3 — Expense categories
 
 Kotlin enum entries represent a fixed set of choices. Like Swift enum cases, they can be handled exhaustively. A Kotlin when expression returning a value must cover every possible input.
+
+### Enum lookup exercise
+
+For FOOD, ENTERTAINMENT, TRANSPORT, UTILITIES and OTHER in that order, printing TRANSPORT directly or printing its name displays `TRANSPORT`. The first uses the default toString() and the second reads the declared name. Its ordinal is 2 and entries.size is 5.
+
+`ExpenseCategory.valueOf("FOOD")` returns the FOOD entry. Append `.ordinal` to get 0. Lowercase `"food"` throws IllegalArgumentException because lookup is case-sensitive. OTHER is an ordinary entry. Any fallback must be chosen explicitly.
+
+### Stable category IDs
+
+Adding SHOPPING at ordinal 1 leaves the stored number 2 unchanged, but the new app reads it as ENTERTAINMENT instead of TRANSPORT. Appending entries preserves existing positions until someone reorders or removes an entry.
+
+Use explicit, unique IDs like Swift integer raw values. Preserve the original mapping for existing rows and give SHOPPING a fresh ID. Never reuse a retired ID.
+
+```kotlin
+enum class ExpenseCategory(val id: Int) {
+    FOOD(0), SHOPPING(5), ENTERTAINMENT(1), TRANSPORT(2), UTILITIES(3), OTHER(4)
+}
+
+fun categoryFor(id: Int): ExpenseCategory? =
+    ExpenseCategory.entries.firstOrNull { it.id == id }
+```
+
+Store category.id and look up by id. Indexing entries by the stored number still uses declaration order. Unknown IDs return null so the caller can decide how to handle them.
+
+### Enum properties and nullable lookup
+
+All seven output predictions were correct. For TRANSPORT, the name is `TRANSPORT`, displayName is `Transportation`, id is 2, ordinal is 3 and isEssential is true. ID 5 yields `SHOPPING`. ID 100 yields null.
+
+Both lookup expressions infer `ExpenseCategory?`. The value found at runtime can be SHOPPING even though the type allows null. Kotlin’s `firstOrNull { it.id == 5 }` corresponds to Swift’s `first(where: { $0.id == 5 })`. Both return the first match or null/nil.
+
+### Companion object factories
+
+Inside ExpenseCategory, end the enum entries with a semicolon before the companion object.
+
+```kotlin
+companion object {
+    fun fromId(id: Int): ExpenseCategory? =
+        entries.firstOrNull { it.id == id }
+
+    fun fromIdOrDefault(id: Int): ExpenseCategory =
+        fromId(id) ?: OTHER
+}
+```
+
+The expression bodies are equivalent to the submitted block bodies. The lookup compares each entry’s id with the function parameter. Use fromId when an unknown ID must remain distinguishable from the valid OTHER category. Use fromIdOrDefault when both should display as OTHER.
+
+### Exhaustive when expressions
+
+Adding HEALTHCARE makes the original spendingType expression fail to compile until it covers the new entry. With an else branch returning "Unclassified", HEALTHCARE would silently receive that label. Both forms are exhaustive. Listing every entry explicitly lets the compiler flag each new category for review, like a Swift switch without default. Use else when the fallback is intentional for future entries too.
