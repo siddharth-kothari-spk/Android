@@ -254,3 +254,52 @@ The expression bodies are equivalent to the submitted block bodies. The lookup c
 ### Exhaustive when expressions
 
 Adding HEALTHCARE makes the original spendingType expression fail to compile until it covers the new entry. With an else branch returning "Unclassified", HEALTHCARE would silently receive that label. Both forms are exhaustive. Listing every entry explicitly lets the compiler flag each new category for review, like a Swift switch without default. Use else when the fallback is intentional for future entries too.
+
+### Sealed classes and smart casts
+
+Two separately constructed `Success(250L)` instances compare equal with `==` because Success is a data class and their amounts match. Identity (`===`) is false. Two references to the declared MissingName singleton compare true with both operators.
+
+In a when expression, `is ExpenseResult.Success` matches any Success and smart-casts the subject so its amount is available. The branch `ExpenseResult.MissingName` compares the subject with the singleton using equality. A type check is also possible. The two describe calls return `Valid amount: 250` and `Name is required`.
+
+### Smart casts and early returns — 3/3
+
+A compiles inside the Success branch. B fails after that branch because InvalidAmount and MissingName can also reach it. C compiles because the early return excludes every non-Success path. The invalid B line must be removed for the whole function to compile.
+
+```kotlin
+fun processResult(result: ExpenseResult) {
+    if (result !is ExpenseResult.Success) return
+    println(result.amount)
+}
+```
+
+Like Swift’s guard case, the early exit lets the compiler prove which case remains. For this stable parameter, the smart cast holds for the rest of the function.
+
+### Sealed interfaces and screen state
+
+A sealed class can hold shared state through a constructor. A sealed interface lets implementations extend another class. Both support exhaustive when expressions.
+
+For a screen with mutually exclusive modes, the ViewModel can expose one ExpenseUiState. The view handles Loading, Success(expenses), Error(message) or Empty. Each test can supply one case and verify the rendered output. Like a Swift enum with associated values, each case carries only the data it needs. The model still allows Success(emptyList()) unless we separately enforce a nonempty list.
+
+### Resolving conflicting UI state
+
+A list containing Lunch conflicts with isEmpty = true. If the loaded list is authoritative, the ViewModel can derive a single state after a successful load. The view renders that state without choosing which field wins.
+
+```kotlin
+fun loadedState(expenses: List<ExpenseRecord>): ExpenseUiState =
+    if (expenses.isEmpty()) ExpenseUiState.Empty
+    else ExpenseUiState.Success(expenses)
+```
+
+Test both branches with an empty list and a list containing Lunch. The same rule applies to validation results. Return one outcome with the data that belongs to it.
+
+### Session 3 practical — first review
+
+Debug build passed (11 tasks executed, 30 up-to-date). All four existing JUnit tests passed. Temporary JVM checks passed all four category lookups and six of nine validation cases. Null and blank names became "true", Lunch became "false", and padded " 250 " failed parsing. Preserve trimmed strings separately from Boolean checks. The exhaustive when printed messages but returned "kotlin.Unit" every time. Return strings from the branches and print only in the demo. Format success using the expense name and amount. Corrections pending.
+
+### Session 3 recheck
+
+Debug build passed (10 tasks executed, 31 up-to-date). Four permanent tests passed, none skipped. Temporary JVM checks confirmed all nine validation outcomes and four enum lookups. The demo returns meaningful messages without kotlin.Unit. Four of five description formats match. Success needs a comma and rupee symbol to produce `Expense created: Lunch, ₹250`. Remove old commented code and demonstrate padded inputs. The existing blank amount example checks a different case.
+
+### Cleanup recheck
+
+Both inputs now use `?.trim()?.takeIf { it.isNotEmpty() }`. The safe call guarantees a non-null String inside the predicate. All nine temporary validation cases and four enum lookups passed again. The build passed with 10 tasks executed and 31 up-to-date. All four JUnit tests passed. The success message now includes the comma but still needs ₹. The padded success case passed in the temporary check and remains to be added to the demo. Three commented-out checks remain.

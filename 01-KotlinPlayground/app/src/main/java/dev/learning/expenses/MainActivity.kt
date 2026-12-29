@@ -116,9 +116,11 @@ class MainActivity : Activity() {
         println("after clear snap: ${snap.size}")
         println(ExpenseManager.getExpenses().size)
 
-        */
+
 
         demonstrateFunction()
+*/
+        expenseValidationDemoFunction()
 
 
 
