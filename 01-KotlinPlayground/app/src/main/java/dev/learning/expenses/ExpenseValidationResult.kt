@@ -34,12 +34,12 @@ fun validateExpense(
     amount: String?
 ): ExpenseValidationResult {
 
-    val parsedName =  name?.trim()?.takeIf { it.isNotEmpty() } ?: return MissingName
+    val parsedName =  name.trimmedOrNull() ?: return MissingName
 
-    val trimmedAmount = amount?.trim()?.takeIf { it.isNotEmpty() } ?: return MissingAmount
+    val trimmedAmount = amount.trimmedOrNull() ?: return MissingAmount
 
     val parsedAmount = trimmedAmount.toLongOrNull() ?: return InvalidAmount(trimmedAmount)
-    
+
     if (parsedAmount <= 0) {
         return NonPositiveAmount(parsedAmount)
     }

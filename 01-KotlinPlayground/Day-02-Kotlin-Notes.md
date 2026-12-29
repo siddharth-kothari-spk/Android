@@ -303,3 +303,43 @@ Debug build passed (10 tasks executed, 31 up-to-date). Four permanent tests pass
 ### Cleanup recheck
 
 Both inputs now use `?.trim()?.takeIf { it.isNotEmpty() }`. The safe call guarantees a non-null String inside the predicate. All nine temporary validation cases and four enum lookups passed again. The build passed with 10 tasks executed and 31 up-to-date. All four JUnit tests passed. The success message now includes the comma but still needs ₹. The padded success case passed in the temporary check and remains to be added to the demo. Three commented-out checks remain.
+
+## 11. Session 4 — Nullable receiver extensions
+
+Prediction exercise 5/5. Null and whitespace-only strings yield null. Padded Android yields "Android".
+
+```kotlin
+fun String?.trimmedOrNull(): String? =
+    this?.trim()?.takeIf { it.isNotEmpty() }
+```
+
+The first question mark allows a null receiver. The second allows a null result. With a nullable receiver, `a.trimmedOrNull()` enters the function even if a is null. A safe call such as `a?.trimmedOrNull()` skips the function when a is null. Both yield null here, but the difference matters if the function supplies a fallback. For a String receiver, a nullable caller needs a safe call or proof that the value is non-null.
+
+### Where the fallback runs
+
+```kotlin
+fun String?.displayName(): String =
+    this?.trim()?.takeIf { it.isNotEmpty() } ?: "Unknown"
+
+val name: String? = null
+val result1 = name.displayName()   // String, "Unknown"
+val result2 = name?.displayName()  // String?, null
+```
+
+The direct call passes null as this. Inside the function, the safe calls skip trimming and filtering, then Elvis supplies "Unknown". The safe call at the call site skips the entire function, including its fallback. The expression can therefore yield null even though the function returns String.
+
+### lengthOrZero reinforcement — 3/5
+
+For `fun String?.lengthOrZero(): Int = this?.length ?: 0`, the outputs were 0, null, 7, 7 and -1. A direct call on null enters the function and returns 0. A safe call on null skips the function, so the inner fallback cannot run. An outer Elvis then sees null and returns -1. Elvis tests only for null. It preserves 0 and false.
+
+### Null versus empty — 5/6
+
+For a null receiver, the direct call, safe call and safe call with an outer fallback yield 0, null and -1. For an empty string they yield 0, 0 and 0. The safe call runs because the empty string exists. Its length is 0, so the outer Elvis keeps that value. This matches Swift’s optional chaining and nil coalescing.
+
+### Session 4 practical — complete
+
+All three nullable string extensions and ExpenseRecord.isExpensive passed the demo. ₹1,000 gives false and ₹1,001 gives true. The positive parser accepts Long.MAX_VALUE and rejects overflow and decimals. Since trimmedOrNull accepts a nullable receiver, both callers can use trimmedOrNull() directly.
+
+The refactor preserved all nine validation outcomes. Keeping numeric parsing separate from the positivity check distinguishes malformed input from a valid number outside the allowed range. The earlier success description still lacks ₹.
+
+Debug build and four permanent JUnit tests passed (11 tasks executed, 30 up-to-date). Demo and extra checks ran separately on the JVM.
