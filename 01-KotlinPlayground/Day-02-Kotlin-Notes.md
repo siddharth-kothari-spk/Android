@@ -413,3 +413,60 @@ Remaining fixes: use `tags.joinToString(separator = ", ")` because a trailing la
 ### Second recheck
 
 The demo now prints Entertainment, Streaming and both rupee symbols. The summary still needs its final period. demoScopeFunctions currently exercises Netflix only. Separate temporary JVM checks confirmed processExpense returns 7788 for Netflix, 250 for Lunch and -1 for null. Add Lunch and null to the demo itself. Debug build and all four permanent tests passed (10 tasks executed, 31 up-to-date).
+
+## 13. Session 6 — map and mapNotNull
+
+All four outputs were correct. For inputs of type List<String?>, both lambdas receive it as String? and directly call the nullable receiver extension. The extension returns Long?. map keeps all seven positions as List<Long?>. mapNotNull drops null results after transformation, yielding List<Long> with 250, 649 and 1000. Kotlin List and Array are distinct types.
+
+### CSV import — keep the source row with the validation result
+
+A failed row may never create an ExpenseRecord. Keep the row number alongside ExpenseValidationResult before filtering. Assuming a header in row 1 and no skipped rows, index 0 is row 2. Prefer source positions from the parser if it skips rows.
+
+```kotlin
+data class CheckedRow(val number: Int, val result: ExpenseValidationResult)
+
+val checked = rows.mapIndexed { index, row ->
+    CheckedRow(index + 2, validateExpense(row.name, row.amount))
+}
+val validExpenses = checked.mapNotNull {
+    (it.result as? ExpenseValidationResult.Success)?.expense
+}
+val errors = checked.filter { it.result !is ExpenseValidationResult.Success }
+    .map { "Row ${it.number}: ${describeValidationResult(it.result)}" }
+```
+
+Validation counts tell us how many are ready to import. Count successful writes separately when reporting imported records.
+
+### Collection predictions — 4/4 lists
+
+For 1 through 5, doubling with map gives [2, 4, 6, 8, 10]. Filtering for even values gives [2, 4]. Doubling only even values with mapNotNull gives [4, 8]. Adding each zero-based index to its value gives [1, 3, 5, 7, 9]. All four results have type List<Int>. The remainder test selects even numbers and multiplication doubles them.
+
+### Eager lists and lazy sequences
+
+On a million inputs with half even, eager filter followed by map visits 1,500,000 elements across two stages and creates an intermediate list. mapNotNull visits the million inputs once and builds only the result list.
+
+For 1 through 100, filtering evens, doubling and taking three gives [4, 8, 12]. A List runs filter 100 times and map 50 times before take. A Sequence consumed by toList() runs filter 6 times and map 3 times. The third match is 6, so take(3) stops requesting elements after 12 is emitted.
+
+### groupBy and missing keys
+
+Grouping by isRecurring yields Map<Boolean, List<ExpenseRecord>>. The map exists even if every expense is a one-time purchase. In that case only the false key exists and grouped[true] returns null. Like a Swift Dictionary subscript, Kotlin Map.get returns a nullable value because the key may be absent.
+
+- `grouped[true]` has type `List<ExpenseRecord>?`.
+- `grouped[true]?.map { it.name }` has type `List<String>?`. The entire list can be absent.
+- `grouped[true].orEmpty().map { it.name }` has type `List<String>`. Choose this when a missing group should yield an empty list.
+
+### Missing group exercise — 4/4 outputs
+
+With no recurring expenses, a is null (Int?), b is 0 (Int), c is null (List<String>?) and d is [] (List<String>). A safe call skips map when the group is absent. orEmpty() supplies an empty list, so map runs with zero elements and its lambda is never called. An empty list has size 0. A list containing one empty string has size 1 even though both print as [].
+
+### sumOf and fold
+
+All five expressions return Long. The five amounts sum to ₹26,549. Netflix and Rent total ₹25,649 per month, or ₹3,07,788 per year. Lunch, Dinner and Coffee add ₹900 once, bringing the annual total to ₹3,08,688. Starting fold at ₹1,000 gives ₹27,549. An empty list leaves the initial accumulator of 500L unchanged because the lambda runs zero times.
+
+### runningFold includes the initial value
+
+Starting at 100 and adding 10, 20 and 30 gives 110, 130 and 160. fold returns 160 (Int). runningFold returns [100, 110, 130, 160] (List<Int>). Three updates produce four entries because index 0 holds the opening balance. For n inputs, runningFold returns n + 1 entries.
+
+### Running account balance
+
+The lambda receives two inputs, balance and transaction. Their sum is one Long, so balances is a List<Long>. The opening balance is recorded before any transaction. Applying -250, -649, +5000 and -1000 gives [10000, 9750, 9101, 14101, 13101]. With zero transactions the result is [10000]. No zero transaction is inserted.
