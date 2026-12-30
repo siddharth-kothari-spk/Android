@@ -121,10 +121,10 @@ class MainActivity : Activity() {
         demonstrateFunction()
 
         expenseValidationDemoFunction()
-        */
+
         demonstrateExtensions()
-
-
+*/
+        demoScopeFunctions()
 
 
     }

@@ -343,3 +343,73 @@ All three nullable string extensions and ExpenseRecord.isExpensive passed the de
 The refactor preserved all nine validation outcomes. Keeping numeric parsing separate from the positivity check distinguishes malformed input from a valid number outside the allowed range. The earlier success description still lacks ₹.
 
 Debug build and four permanent JUnit tests passed (11 tasks executed, 30 up-to-date). Demo and extra checks ran separately on the JVM.
+
+## 12. Session 5 — let and also
+
+With a nullable expense, `expense?.let { it.amount * 2 }` skips the lambda for null. Inside the lambda it is an ExpenseRecord, and the expression returns Long?. With `expense.let { it?.amount ?: 100L }`, the lambda receives ExpenseRecord? and returns Long.
+
+With a non-null expense, `expense.let { it.amount * 2 }` returns Long. For Lunch at ₹250 the answer is 500. The call `expense.also { it.notes = "Office lunch" }` returns the original ExpenseRecord. Both references see the updated notes. Generated toString() omits notes because it is a class-body property.
+
+### Tracing a scope function chain
+
+For Netflix at ₹649 monthly, the first two also calls pass the same ExpenseRecord forward. The let lambda receives that record and returns the Long 7788 from yearlyExpense(). The final also receives and returns 7788. The type of it in order is ExpenseRecord, ExpenseRecord, ExpenseRecord, Long. The final result is Long.
+
+Only the three explicit println calls produce output here.
+
+```text
+Created: Netflix
+Annual amount: 7788
+7788
+```
+
+Trace the input to each call separately from its printed output. An also call preserves its own input, even when an earlier let has changed the type.
+
+### String chain — all three outputs correct
+
+The console shows Android, 7 and 14. The four lambda inputs are String, String, Int and Int. In `let { it.length }`, it is still the String. The length property returns Int, which becomes the next lambda’s input. Multiplying by 2 keeps the result an Int. Multiplying by 2L would produce a Long.
+
+### apply — configuring an existing object
+
+Inside apply, this refers to the original expense. Setting notes and adding Entertainment mutate that instance. The result has type ExpenseRecord and result === expense is true. The generated toString() includes tags but omits the class-body property notes. Calling yearlyExpense() inside apply computes 649 × 12 = 7,788, then discards the returned Long. Calling it again inside println prints 7788.
+
+### Comparing apply, let and also
+
+For the same Netflix record, apply and also return the original ExpenseRecord. All three identity checks are true. In `val b = expense.let { it.yearlyExpense() }`, the lambda is the argument to let. Its result, 7788L, is stored in b. The inferred type of b is Long.
+
+### Four scope functions on one expense — 6/6 outputs
+
+The assignments change notes from A to B to C to D before any print runs. Both a (apply) and c (also) refer to the same ExpenseRecord, so both read D and a === c is true. Both b (run) and d (let) store the Long result of yearlyExpense(). The outputs in order are D, 7788, D, 7788, D, true.
+
+| Lambda receiver | Returns the receiver | Returns the lambda result |
+|---|---|---|
+| this | apply | run |
+| it | also | let |
+
+### with and nullable receivers — 4/4 outputs
+
+| Expression | Lambda executes for null? | Inferred type | Output |
+|---|---|---|---|
+| expense?.run { yearlyExpense() } | No | Long? | null |
+| with(expense) { this?.yearlyExpense() ?: 0L } | Yes | Long | 0 |
+| expense?.apply { notes = "Updated" } | No | ExpenseRecord? | null |
+| expense.let { it?.yearlyExpense() ?: -1L } | Yes | Long | -1 |
+
+The outer safe call skips the lambda. To infer the nullable type, ask what the call would return for a non-null expense. With a direct call to with or let, the lambda runs and its inner Elvis supplies a non-null Long.
+
+### Session 5 practical — first review
+
+Debug build passed (11 tasks executed, 30 up-to-date). All four permanent tests passed. Temporary JVM checks confirmed logExpense preserves identity and getAnnualAmount returns 7788, 250 and 0 for Netflix, Lunch and null.
+
+processExpense returned 7788 and 250 without logging. For null, the cast to Long threw NullPointerException at line 50. An expression inside also cannot supply the chain’s fallback. Log inside also, transform with let and put the Elvis fallback after the chain.
+
+The summary called Lunch monthly. Branch on isRecurring and return the final expression from run. Match the requested Netflix notes and tags, format tags with joinToString and demonstrate Lunch and null as well.
+
+### Session 5 recheck
+
+Offline build passed (10 executed, 31 up-to-date). All four permanent tests passed. Temporary JVM checks confirmed processExpense logs Netflix and Lunch and returns 7788 and 250 respectively. Null returns -1 silently. The safe calls skip both lambdas and the outer Elvis handles null. Lunch now has a one-time summary.
+
+Remaining fixes: use `tags.joinToString(separator = ", ")` because a trailing lambda transforms each element. The current lambda replaces each tag with a comma and space. Add ₹ before the annual amount and end the summary with a period. Include Lunch and null in the demo.
+
+### Second recheck
+
+The demo now prints Entertainment, Streaming and both rupee symbols. The summary still needs its final period. demoScopeFunctions currently exercises Netflix only. Separate temporary JVM checks confirmed processExpense returns 7788 for Netflix, 250 for Lunch and -1 for null. Add Lunch and null to the demo itself. Debug build and all four permanent tests passed (10 tasks executed, 31 up-to-date).
