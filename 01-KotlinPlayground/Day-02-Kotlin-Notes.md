@@ -3,7 +3,7 @@
 **Project** — `01-KotlinPlayground`  
 **Package** — `dev.learning.expenses`
 
-**Progress** — Sessions 1–6 complete. Session 7 is underway. The next prediction covers generic results.
+**Progress** — Sessions 1–7 complete. Session 8 begins with permanent JUnit tests.
 
 **Review guide** — Read the code first, predict the result, then check the inline comments. Run statements inside a function in the playground package. Keep type declarations at file level. Examples that redefine a type are separate experiments. Examples using ExpenseRecord use the playground model.
 
@@ -1039,3 +1039,41 @@ showNumber("250")
 Success: 250
 250
 ```
+
+### Session 7 practical — result chaining
+
+The offline build passed (11 tasks executed, 30 up-to-date). Four permanent JUnit tests and 16 temporary checks passed. The temporary checks covered four generic results, six parse outcomes and six processAmount return values. The demo still needs explicit AppResult cases and null input.
+
+```kotlin
+val failed: AppResult<Long> = AppResult.Failure("Invalid amount")
+println(successOrNull(failed)) // null
+println(processAmount(null)) // logs a failure, then prints 0
+```
+
+Inside onFailure, interpolating it prints the exception type and message. Use `it.message` for the message alone. The fallback 0L is useful for this exercise, but callers needing a reason should retain the Result.
+
+### Session 7 complete — final recheck
+
+Both demo functions ran on the JVM. The debug build succeeded (13 tasks executed, 28 up-to-date). All four permanent JUnit tests passed with none skipped. All 16 temporary checks passed again.
+
+```kotlin
+val coffee = ExpenseRecord("Coffee", 259L)
+println(successOrNull(AppResult.Success(coffee)) === coffee) // true
+println(successOrNull<Long>(AppResult.Failure("Invalid Long"))) // null
+println(successOrNull<ExpenseRecord>(AppResult.Loading)) // null
+println(processAmount(null)) // logs "Failure: Amount is required", returns 0
+```
+
+### Session 8 — First permanent JUnit exercise
+
+A local JUnit test, like an XCTest method, should assert the observable result. JUnit assertEquals takes the expected value first.
+
+```kotlin
+@Test
+fun emptyTotal() {
+    val actual = totalRupees(emptyList())
+    assertEquals(0L, actual)
+}
+```
+
+Use this pattern to test parseExpenseAmount with padded input, malformed text, nonpositive values and overflow.

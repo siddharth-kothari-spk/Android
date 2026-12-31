@@ -125,8 +125,12 @@ class MainActivity : Activity() {
         demonstrateExtensions()
 
         demoScopeFunctions()
-*/
+
         demonstrateHigherOrderFunctions()
+*/
+        demonstrateErrorHandling()
+
+        demonstrateGenericSealedInterface()
 
     }
 }
