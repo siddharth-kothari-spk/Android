@@ -123,9 +123,10 @@ class MainActivity : Activity() {
         expenseValidationDemoFunction()
 
         demonstrateExtensions()
-*/
-        demoScopeFunctions()
 
+        demoScopeFunctions()
+*/
+        demonstrateHigherOrderFunctions()
 
     }
 }

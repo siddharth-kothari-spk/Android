@@ -470,3 +470,9 @@ Starting at 100 and adding 10, 20 and 30 gives 110, 130 and 160. fold returns 16
 ### Running account balance
 
 The lambda receives two inputs, balance and transaction. Their sum is one Long, so balances is a List<Long>. The opening balance is recorded before any transaction. Applying -250, -649, +5000 and -1000 gives [10000, 9750, 9101, 14101, 13101]. With zero transactions the result is [10000]. No zero transaction is inserted.
+
+### Session 6 practical — complete
+
+All six ExpenseCollections functions passed on the first review. The demo returned ₹26,549 total, ₹3,08,688 annual and ₹3,451 remaining. The running budget subtracts each amount once. Starting at ₹250 with Lunch and Netflix produced [250, 0, -649]. Empty inputs preserve the opening budget and yield zero totals.
+
+Offline debug build succeeded (11 tasks executed, 30 up-to-date). All four permanent JUnit tests passed, none skipped. Fifteen separate temporary JVM checks passed across sample data, empty inputs, parsing, cutoff and overspending.
