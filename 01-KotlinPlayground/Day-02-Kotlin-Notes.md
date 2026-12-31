@@ -1077,3 +1077,137 @@ fun emptyTotal() {
 ```
 
 Use this pattern to test parseExpenseAmount with padded input, malformed text, nonpositive values and overflow.
+
+### Exercise 1 review — duplicate test names
+
+The project test compilation failed because emptyTotal() was declared twice. Expression and block bodies have the same signature. Keep the original and remove the repeated block. All 14 JUnit tests passed on a temporary copy with only that duplicate removed. Project recheck pending.
+
+```kotlin
+@Test fun parseExpenseAmountValidAmount() {
+    assertEquals(250L, parseExpenseAmount("250"))
+}
+
+@Test fun parseExpenseAmountOverflow() {
+    assertNull(parseExpenseAmount("9223372036854775808"))
+}
+```
+
+### Kotlin test names with spaces
+
+Use plain backticks around the name. The earlier example included two stray backslashes, which caused a compiler error on line 32. The duplicate is gone. All 14 tests passed in a temporary copy with the two backslashes removed. Gradle verification in the project is pending.
+
+```kotlin
+@Test
+fun `parseExpenseAmount returns null for negative input`() {
+    assertNull(parseExpenseAmount("-123"))
+}
+```
+
+### Exercise 1 complete — project verification
+
+Gradle compiled the corrected tests and ran all 14 permanent JUnit tests with zero failures, errors or skips. The XML report includes the backtick-named negative input test. Debug assembly was up-to-date. Two tasks executed and 39 were up-to-date.
+
+### Exercise 2 — Budget outcomes
+
+```kotlin
+val balance: Long? = calcRemainingBudget("500", listOf(300L, 200L))
+println(balance) // 0
+```
+
+A zero balance means the entire budget was spent. A negative balance preserves overspending. Invalid budget input returns null. Assert the nullable return value directly because a fallback of zero would hide invalid input.
+
+### Exercise 2 complete — 21 permanent JUnit tests passed
+
+The seven new budget tests passed alongside the previous 14. Gradle executed two tasks and marked 39 up-to-date. No failures, errors or skipped tests.
+
+```kotlin
+assertEquals(0L, calcRemainingBudget("1000", listOf(600L, 400L)))
+assertEquals(-100L, calcRemainingBudget("1000", listOf(600L, 500L)))
+assertNull(calcRemainingBudget("0", listOf(600L, 500L)))
+```
+
+A zero starting budget fails the positive-input rule. A valid budget can still produce a zero or negative remaining balance. The dashboard can distinguish invalid input, fully spent and overspent.
+
+### Exercise 3, Part 1 — Expense constructor
+
+All four constructor tests and the previous 21 passed. No failures, errors or skips. Gradle executed two tasks and marked 39 up-to-date.
+
+```kotlin
+@Test
+fun blankTitleThrows() {
+    assertThrows(IllegalArgumentException::class.java) {
+        Expense("   ", 250L)
+    }
+}
+```
+
+Keep the amount valid when testing the title and the title valid when testing the amount. Otherwise a different guard could throw the same exception and mask a bug. The constructor takes a Long and throws for invalid arguments. The factory parses a string and returns null on invalid input.
+
+```kotlin
+val direct = Expense("Lunch", 250L)
+val parsed = Expense.create("Lunch", "250")
+assertEquals(direct.amount, parsed?.amount)
+```
+
+The safe call passes null to assertEquals if creation fails, so the expected 250L still makes the test fail.
+
+### Exercise 3, Part 2 — Factory tests, first review
+
+Gradle ran 31 tests. The previous 25 passed and three of six new factory tests passed. A padded title is valid when trimming leaves text. Both category tests passed "abc" as the amount, so creation stopped before category normalization.
+
+```kotlin
+val rejected = Expense.create("Lunch", "abc", " food ")
+println(rejected?.category) // null because the entire expense is null
+val accepted = Expense.create(" Lunch ", "250", " food ")
+println(accepted?.title)    // Lunch
+println(accepted?.category) // FOOD
+```
+
+When testing one property, keep every unrelated input valid. Check the transformed property to verify normalization.
+
+### Exercise 3, Part 2 complete — 31/31 passed
+
+All six factory tests passed alongside the four constructor tests and 21 existing tests. No skips, errors or failures. Gradle executed two tasks and marked 39 up-to-date.
+
+```kotlin
+val coffee = Expense.create(" Coffee ", "150")
+assertEquals("Coffee", coffee?.title)
+assertEquals("OTHER", coffee?.category)
+val food = Expense.create("Coffee", "150", category = " food ")
+assertEquals("FOOD", food?.category)
+```
+
+These assertions also fail if creation unexpectedly returns null. Keeping the amount valid lets the factory reach category normalization.
+
+### Exercise 3, Part 3 — Nullable assertions and numeric types
+
+Gradle stopped at two Boolean? arguments. In a temporary copy, unwrapping the expenses revealed two more failures. With a Long? actual value, JUnit compared boxed Integer and Long objects. Explicit Long literals fixed both. All 36 passed in the temporary copy. Project verification is pending.
+
+```kotlin
+val item = requireNotNull(Expense.create("Coffee", "1000"))
+assertFalse(item.isExpensive)
+val recurring = Expense.create("Netflix", "649", isRecurring = true)
+assertEquals(7_788L, recurring?.yearlyExpense())
+```
+
+Avoid a false fallback in the cutoff test. If creation failed, that fallback would let the test pass incorrectly.
+
+### Exercise 3 complete — 36/36 passed in KotlinPlayground
+
+Gradle compiled and ran both test classes (15 ExpenseTest and 21 ExpensesTest). No failures, errors or skips. Two tasks executed and 39 were up-to-date. The ₹1,000 and ₹1,001 assertions now unwrap the factory result. Both recurring paths verified ₹100 × 12 = ₹1,200. To match the original Day 1 example, use ₹649 and ₹7,788.
+
+### Exercise 4 — Isolating the singleton
+
+```kotlin
+@Before
+fun setUp() {
+    ExpenseManager.clear()
+}
+
+@After
+fun tearDown() {
+    ExpenseManager.clear()
+}
+```
+
+JUnit 4 runs these hooks around each test, like setUp and tearDown in XCTest. The singleton outlives each test instance. Clearing it prevents a previous test's expenses from changing the next total.
