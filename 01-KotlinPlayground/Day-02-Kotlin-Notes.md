@@ -3,7 +3,21 @@
 **Project** — `01-KotlinPlayground`  
 **Package** — `dev.learning.expenses`
 
-Session 1 is complete. Session 2 is in progress. The examples below are independent snippets. The playground’s production `Expense` remains a regular class.
+**Progress** — Sessions 1–6 complete. Session 7 is underway. The next prediction covers generic results.
+
+**Review guide** — Read the code first, predict the result, then check the inline comments. Run statements inside a function in the playground package. Keep type declarations at file level. Examples that redefine a type are separate experiments. Examples using ExpenseRecord use the playground model.
+
+| Session | Review focus |
+|---|---|
+| 1 · Sections 1–3 | Snapshots, nullable text and numeric input |
+| 2 · Sections 4–9 | Identity, shallow copies and destructuring |
+| 3 · Section 10 | Enums, sealed results and UI state |
+| 4 · Section 11 | Nullable extensions and safe calls |
+| 5 · Section 12 | Scope function inputs and return values |
+| 6 · Section 13 | Collections, grouping and budgets |
+| 7 · Section 14 | Generics and the current prediction exercise |
+
+The playground’s production `Expense` remains a regular class.
 
 ## 1. Session 1 — What a snapshot preserves
 
@@ -33,6 +47,12 @@ fun displayName(name: String?): String =
     name?.trim()?.ifBlank { null } ?: "Unknown"
 ```
 
+```kotlin
+println(displayName(null))           // Unknown
+println(displayName("   "))          // Unknown
+println(displayName("  Lunch  "))    // Lunch
+```
+
 | Input | After `?.trim()` | After `?.ifBlank { null }` | Result |
 |---|---|---|---|
 | `null` | `null` | skipped, still `null` | `"Unknown"` |
@@ -54,6 +74,12 @@ The equivalent predicate version is `name?.trim()?.takeIf { it.isNotEmpty() } ?:
 ```kotlin
 fun parseAmount(input: String?): Long? =
     input?.trim()?.toLongOrNull()?.takeIf { it > 0 }
+```
+
+```kotlin
+println(parseAmount(" 250 ")) // 250
+println(parseAmount("250L"))  // null
+println(parseAmount("0"))     // null
 ```
 
 | Input | First step that determines the outcome |
@@ -166,6 +192,7 @@ expenses.add(dinner)
 Exercise 6. All three output predictions and both inferred types were correct.
 
 ```kotlin
+// Use the Expense data class from section 7.
 val expense = Expense("Netflix", 649L, "Monthly")
 val (amount, name, notes) = expense
 ```
@@ -179,6 +206,20 @@ val (amount, name, notes) = expense
 With positional destructuring, the primary constructor order determines which property each variable receives. Like Swift tuple unpacking, local names can be misleading. Use `val (name, amount, notes) = expense` for clarity. Use `_` to skip a position.
 
 ## 9. ExpenseRecord practical — first review
+
+```kotlin
+val original = ExpenseRecord("Netflix", 649L, true)
+original.notes = "Monthly"
+val shared = original.copy()
+val separate = original.independentCopy()
+shared.tags.add("Streaming")
+
+println(original.tags)          // [Streaming]
+println(separate.tags)          // []
+println(shared.notes)           // null
+println(separate.notes)         // Monthly
+println(original.yearlyExpense()) // 7788
+```
 
 The offline debug build and four existing JUnit tests passed. Gradle executed 11 tasks and marked 30 up-to-date. Separate temporary JVM checks confirmed ₹649 monthly gives ₹7,788 annually, ₹250 once stays ₹250, and nonpositive amounts are rejected.
 
@@ -208,6 +249,18 @@ Kotlin enum entries represent a fixed set of choices. Like Swift enum cases, the
 
 ### Enum lookup exercise
 
+```kotlin
+enum class OriginalCategory { FOOD, ENTERTAINMENT, TRANSPORT, UTILITIES, OTHER }
+
+fun inspectCategory() {
+    val item = OriginalCategory.TRANSPORT
+    println(item.name)                     // TRANSPORT
+    println(item.ordinal)                  // 2
+    println(OriginalCategory.entries.size) // 5
+    // OriginalCategory.valueOf("food") throws IllegalArgumentException
+}
+```
+
 For FOOD, ENTERTAINMENT, TRANSPORT, UTILITIES and OTHER in that order, printing TRANSPORT directly or printing its name displays `TRANSPORT`. The first uses the default toString() and the second reads the declared name. Its ordinal is 2 and entries.size is 5.
 
 `ExpenseCategory.valueOf("FOOD")` returns the FOOD entry. Append `.ordinal` to get 0. Lowercase `"food"` throws IllegalArgumentException because lookup is case-sensitive. OTHER is an ordinary entry. Any fallback must be chosen explicitly.
@@ -231,6 +284,15 @@ Store category.id and look up by id. Indexing entries by the stored number still
 
 ### Enum properties and nullable lookup
 
+```kotlin
+val category = ExpenseCategory.TRANSPORT
+println(category.id)          // 2
+println(category.ordinal)     // 3 after inserting SHOPPING
+println(category.displayName) // Transportation
+println(ExpenseCategory.fromId(100))          // null
+println(ExpenseCategory.fromIdOrDefault(100)) // OTHER
+```
+
 All seven output predictions were correct. For TRANSPORT, the name is `TRANSPORT`, displayName is `Transportation`, id is 2, ordinal is 3 and isEssential is true. ID 5 yields `SHOPPING`. ID 100 yields null.
 
 Both lookup expressions infer `ExpenseCategory?`. The value found at runtime can be SHOPPING even though the type allows null. Kotlin’s `firstOrNull { it.id == 5 }` corresponds to Swift’s `first(where: { $0.id == 5 })`. Both return the first match or null/nil.
@@ -253,9 +315,33 @@ The expression bodies are equivalent to the submitted block bodies. The lookup c
 
 ### Exhaustive when expressions
 
+```kotlin
+fun spendingType(category: ExpenseCategory): String = when (category) {
+    ExpenseCategory.FOOD, ExpenseCategory.TRANSPORT,
+    ExpenseCategory.UTILITIES -> "Essential"
+    ExpenseCategory.SHOPPING, ExpenseCategory.ENTERTAINMENT -> "Discretionary"
+    ExpenseCategory.OTHER -> "Unclassified"
+}
+// spendingType(ExpenseCategory.TRANSPORT) returns "Essential"
+```
+
 Adding HEALTHCARE makes the original spendingType expression fail to compile until it covers the new entry. With an else branch returning "Unclassified", HEALTHCARE would silently receive that label. Both forms are exhaustive. Listing every entry explicitly lets the compiler flag each new category for review, like a Swift switch without default. Use else when the fallback is intentional for future entries too.
 
 ### Sealed classes and smart casts
+
+```kotlin
+sealed class ExpenseResult {
+    data class Success(val amount: Long) : ExpenseResult()
+    data class InvalidAmount(val input: String) : ExpenseResult()
+    data object MissingName : ExpenseResult()
+}
+
+fun describe(result: ExpenseResult): String = when (result) {
+    is ExpenseResult.Success -> "Valid amount: ${result.amount}"
+    is ExpenseResult.InvalidAmount -> "Invalid input: ${result.input}"
+    ExpenseResult.MissingName -> "Name is required"
+}
+```
 
 Two separately constructed `Success(250L)` instances compare equal with `==` because Success is a data class and their amounts match. Identity (`===`) is false. Two references to the declared MissingName singleton compare true with both operators.
 
@@ -276,6 +362,15 @@ Like Swift’s guard case, the early exit lets the compiler prove which case rem
 
 ### Sealed interfaces and screen state
 
+```kotlin
+sealed interface ExpenseUiState {
+    data object Loading : ExpenseUiState
+    data object Empty : ExpenseUiState
+    data class Success(val expenses: List<ExpenseRecord>) : ExpenseUiState
+    data class Error(val message: String) : ExpenseUiState
+}
+```
+
 A sealed class can hold shared state through a constructor. A sealed interface lets implementations extend another class. Both support exhaustive when expressions.
 
 For a screen with mutually exclusive modes, the ViewModel can expose one ExpenseUiState. The view handles Loading, Success(expenses), Error(message) or Empty. Each test can supply one case and verify the rendered output. Like a Swift enum with associated values, each case carries only the data it needs. The model still allows Success(emptyList()) unless we separately enforce a nonempty list.
@@ -294,6 +389,15 @@ Test both branches with an empty list and a list containing Lunch. The same rule
 
 ### Session 3 practical — first review
 
+```kotlin
+val cases = listOf(null, " ", "ABC", "-1", " 250 ")
+for (amount in cases) {
+    val result = validateExpense(" Lunch ", amount)
+    println(describeValidationResult(result))
+}
+// MissingAmount twice, InvalidAmount, NonPositiveAmount, Success
+```
+
 Debug build passed (11 tasks executed, 30 up-to-date). All four existing JUnit tests passed. Temporary JVM checks passed all four category lookups and six of nine validation cases. Null and blank names became "true", Lunch became "false", and padded " 250 " failed parsing. Preserve trimmed strings separately from Boolean checks. The exhaustive when printed messages but returned "kotlin.Unit" every time. Return strings from the branches and print only in the demo. Format success using the expense name and amount. Corrections pending.
 
 ### Session 3 recheck
@@ -301,6 +405,18 @@ Debug build passed (11 tasks executed, 30 up-to-date). All four existing JUnit t
 Debug build passed (10 tasks executed, 31 up-to-date). Four permanent tests passed, none skipped. Temporary JVM checks confirmed all nine validation outcomes and four enum lookups. The demo returns meaningful messages without kotlin.Unit. Four of five description formats match. Success needs a comma and rupee symbol to produce `Expense created: Lunch, ₹250`. Remove old commented code and demonstrate padded inputs. The existing blank amount example checks a different case.
 
 ### Cleanup recheck
+
+This version incorporates the nullable extension from Session 4. Compare the separate failure paths.
+
+```kotlin
+fun validateForReview(name: String?, amount: String?): ExpenseValidationResult {
+    val title = name.trimmedOrNull() ?: return ExpenseValidationResult.MissingName
+    val raw = amount.trimmedOrNull() ?: return ExpenseValidationResult.MissingAmount
+    val value = raw.toLongOrNull() ?: return ExpenseValidationResult.InvalidAmount(raw)
+    if (value <= 0) return ExpenseValidationResult.NonPositiveAmount(value)
+    return ExpenseValidationResult.Success(ExpenseRecord(title, value))
+}
+```
 
 Both inputs now use `?.trim()?.takeIf { it.isNotEmpty() }`. The safe call guarantees a non-null String inside the predicate. All nine temporary validation cases and four enum lookups passed again. The build passed with 10 tasks executed and 31 up-to-date. All four JUnit tests passed. The success message now includes the comma but still needs ₹. The padded success case passed in the temporary check and remains to be added to the demo. Three commented-out checks remain.
 
@@ -330,6 +446,18 @@ The direct call passes null as this. Inside the function, the safe calls skip tr
 
 ### lengthOrZero reinforcement — 3/5
 
+```kotlin
+fun String?.lengthOrZero(): Int = this?.length ?: 0
+
+fun compareLengths(value: String?) {
+    println(value.lengthOrZero())
+    println(value?.lengthOrZero())
+    println(value?.lengthOrZero() ?: -1)
+}
+// compareLengths(null) prints 0, null, -1
+// compareLengths("") prints 0, 0, 0
+```
+
 For `fun String?.lengthOrZero(): Int = this?.length ?: 0`, the outputs were 0, null, 7, 7 and -1. A direct call on null enters the function and returns 0. A safe call on null skips the function, so the inner fallback cannot run. An outer Elvis then sees null and returns -1. Elvis tests only for null. It preserves 0 and false.
 
 ### Null versus empty — 5/6
@@ -337,6 +465,16 @@ For `fun String?.lengthOrZero(): Int = this?.length ?: 0`, the outputs were 0, n
 For a null receiver, the direct call, safe call and safe call with an outer fallback yield 0, null and -1. For an empty string they yield 0, 0 and 0. The safe call runs because the empty string exists. Its length is 0, so the outer Elvis keeps that value. This matches Swift’s optional chaining and nil coalescing.
 
 ### Session 4 practical — complete
+
+```kotlin
+fun String?.toPositiveLongOrNull(): Long? =
+    trimmedOrNull()?.toLongOrNull()?.takeIf { it > 0 }
+
+fun String?.orUnknown(): String = trimmedOrNull() ?: "Unknown"
+
+val ExpenseRecord.isExpensive: Boolean
+    get() = amount > 1_000L
+```
 
 All three nullable string extensions and ExpenseRecord.isExpensive passed the demo. ₹1,000 gives false and ₹1,001 gives true. The positive parser accepts Long.MAX_VALUE and rejects overflow and decimals. Since trimmedOrNull accepts a nullable receiver, both callers can use trimmedOrNull() directly.
 
@@ -346,11 +484,26 @@ Debug build and four permanent JUnit tests passed (11 tasks executed, 30 up-to-d
 
 ## 12. Session 5 — let and also
 
+```kotlin
+val expense: ExpenseRecord? = null
+val skipped = expense?.let { it.amount * 2 }    // Long? = null
+val fallback = expense.let { it?.amount ?: 100L } // Long = 100
+```
+
 With a nullable expense, `expense?.let { it.amount * 2 }` skips the lambda for null. Inside the lambda it is an ExpenseRecord, and the expression returns Long?. With `expense.let { it?.amount ?: 100L }`, the lambda receives ExpenseRecord? and returns Long.
 
 With a non-null expense, `expense.let { it.amount * 2 }` returns Long. For Lunch at ₹250 the answer is 500. The call `expense.also { it.notes = "Office lunch" }` returns the original ExpenseRecord. Both references see the updated notes. Generated toString() omits notes because it is a class-body property.
 
 ### Tracing a scope function chain
+
+```kotlin
+val annual = ExpenseRecord("Netflix", 649L, true)
+    .also { println("Created: ${it.name}") }
+    .also { it.notes = "Monthly subscription" }
+    .let { it.yearlyExpense() }
+    .also { println("Annual amount: $it") }
+println(annual)
+```
 
 For Netflix at ₹649 monthly, the first two also calls pass the same ExpenseRecord forward. The let lambda receives that record and returns the Long 7788 from yearlyExpense(). The final also receives and returns 7788. The type of it in order is ExpenseRecord, ExpenseRecord, ExpenseRecord, Long. The final result is Long.
 
@@ -366,6 +519,15 @@ Trace the input to each call separately from its printed output. An also call pr
 
 ### String chain — all three outputs correct
 
+```kotlin
+val result = "Android"
+    .also { println(it) } // Android
+    .let { it.length }    // String to Int
+    .also { println(it) } // 7
+    .let { it * 2 }
+println(result)           // 14
+```
+
 The console shows Android, 7 and 14. The four lambda inputs are String, String, Int and Int. In `let { it.length }`, it is still the String. The length property returns Int, which becomes the next lambda’s input. Multiplying by 2 keeps the result an Int. Multiplying by 2L would produce a Long.
 
 ### apply — configuring an existing object
@@ -378,6 +540,25 @@ For the same Netflix record, apply and also return the original ExpenseRecord. A
 
 ### Four scope functions on one expense — 6/6 outputs
 
+```kotlin
+val expense = ExpenseRecord("Netflix", 649L, true)
+val a = expense.apply {
+    notes = "A"
+    yearlyExpense()
+}
+val b = expense.run {
+    notes = "B"
+    yearlyExpense()
+}
+val c = expense.also { it.notes = "C" }
+val d = expense.let {
+    it.notes = "D"
+    it.yearlyExpense()
+}
+println(listOf(a.notes, b, c.notes, d, expense.notes, a === c))
+// [D, 7788, D, 7788, D, true]
+```
+
 The assignments change notes from A to B to C to D before any print runs. Both a (apply) and c (also) refer to the same ExpenseRecord, so both read D and a === c is true. Both b (run) and d (let) store the Long result of yearlyExpense(). The outputs in order are D, 7788, D, 7788, D, true.
 
 | Lambda receiver | Returns the receiver | Returns the lambda result |
@@ -386,6 +567,15 @@ The assignments change notes from A to B to C to D before any print runs. Both a
 | it | also | let |
 
 ### with and nullable receivers — 4/4 outputs
+
+```kotlin
+val expense: ExpenseRecord? = null
+val a = expense?.run { yearlyExpense() }
+val b = with(expense) { this?.yearlyExpense() ?: 0L }
+val c = expense?.apply { notes = "Updated" }
+val d = expense.let { it?.yearlyExpense() ?: -1L }
+println(listOf(a, b, c, d)) // [null, 0, null, -1]
+```
 
 | Expression | Lambda executes for null? | Inferred type | Output |
 |---|---|---|---|
@@ -397,6 +587,15 @@ The assignments change notes from A to B to C to D before any print runs. Both a
 The outer safe call skips the lambda. To infer the nullable type, ask what the call would return for a non-null expense. With a direct call to with or let, the lambda runs and its inner Elvis supplies a non-null Long.
 
 ### Session 5 practical — first review
+
+```kotlin
+fun processForReview(expense: ExpenseRecord?): Long =
+    expense?.also { println(it.name) }
+        ?.let { it.yearlyExpense() }
+        ?: -1L
+// processForReview(null) returns -1 without logging
+// processForReview(ExpenseRecord("Lunch", 250L)) logs Lunch and returns 250
+```
 
 Debug build passed (11 tasks executed, 30 up-to-date). All four permanent tests passed. Temporary JVM checks confirmed logExpense preserves identity and getAnnualAmount returns 7788, 250 and 0 for Netflix, Lunch and null.
 
@@ -412,9 +611,28 @@ Remaining fixes: use `tags.joinToString(separator = ", ")` because a trailing la
 
 ### Second recheck
 
+```kotlin
+val netflix = ExpenseRecord("Netflix", 649L, true).apply {
+    notes = "Monthly subscription"
+    tags.addAll(listOf("Entertainment", "Streaming"))
+}
+with(netflix) {
+    println(tags.joinToString(", ")) // Entertainment, Streaming
+    println(tags.joinToString(" | ") { it.uppercase() }) // ENTERTAINMENT | STREAMING
+}
+```
+
 The demo now prints Entertainment, Streaming and both rupee symbols. The summary still needs its final period. demoScopeFunctions currently exercises Netflix only. Separate temporary JVM checks confirmed processExpense returns 7788 for Netflix, 250 for Lunch and -1 for null. Add Lunch and null to the demo itself. Debug build and all four permanent tests passed (10 tasks executed, 31 up-to-date).
 
 ## 13. Session 6 — map and mapNotNull
+
+```kotlin
+val inputs = listOf("250", " 649 ", null, "ABC", "-100", "0", "1000")
+val all: List<Long?> = inputs.map { it.toPositiveLongOrNull() }
+val valid: List<Long> = inputs.mapNotNull { it.toPositiveLongOrNull() }
+println(all)   // [250, 649, null, null, null, null, 1000]
+println(valid) // [250, 649, 1000]
+```
 
 All four outputs were correct. For inputs of type List<String?>, both lambdas receive it as String? and directly call the nullable receiver extension. The extension returns Long?. map keeps all seven positions as List<Long?>. mapNotNull drops null results after transformation, yielding List<Long> with 250, 649 and 1000. Kotlin List and Array are distinct types.
 
@@ -423,6 +641,8 @@ All four outputs were correct. For inputs of type List<String?>, both lambdas re
 A failed row may never create an ExpenseRecord. Keep the row number alongside ExpenseValidationResult before filtering. Assuming a header in row 1 and no skipped rows, index 0 is row 2. Prefer source positions from the parser if it skips rows.
 
 ```kotlin
+data class CsvRow(val name: String?, val amount: String?)
+val rows = listOf(CsvRow("Lunch", "250"), CsvRow("Coffee", "ABC"))
 data class CheckedRow(val number: Int, val result: ExpenseValidationResult)
 
 val checked = rows.mapIndexed { index, row ->
@@ -435,19 +655,53 @@ val errors = checked.filter { it.result !is ExpenseValidationResult.Success }
     .map { "Row ${it.number}: ${describeValidationResult(it.result)}" }
 ```
 
+The valid list contains Lunch. The error list contains `Row 3: Invalid amount: ABC`.
+
 Validation counts tell us how many are ready to import. Count successful writes separately when reporting imported records.
 
 ### Collection predictions — 4/4 lists
 
+```kotlin
+val numbers = (1..5).toList()
+println(numbers.map { it * 2 })                        // [2, 4, 6, 8, 10]
+println(numbers.filter { it % 2 == 0 })                // [2, 4]
+println(numbers.mapNotNull { if (it % 2 == 0) it * 2 else null }) // [4, 8]
+println(numbers.mapIndexed { i, n -> i + n })         // [1, 3, 5, 7, 9]
+```
+
 For 1 through 5, doubling with map gives [2, 4, 6, 8, 10]. Filtering for even values gives [2, 4]. Doubling only even values with mapNotNull gives [4, 8]. Adding each zero-based index to its value gives [1, 3, 5, 7, 9]. All four results have type List<Int>. The remainder test selects even numbers and multiplication doubles them.
 
 ### Eager lists and lazy sequences
+
+```kotlin
+val numbers = (1..100).toList()
+val eager = numbers.filter { it % 2 == 0 }.map { it * 2 }.take(3)
+val lazyResult = numbers.asSequence()
+    .filter { it % 2 == 0 }
+    .map { it * 2 }
+    .take(3)
+    .toList()
+println(eager == lazyResult) // true, both produce [4, 8, 12]
+```
 
 On a million inputs with half even, eager filter followed by map visits 1,500,000 elements across two stages and creates an intermediate list. mapNotNull visits the million inputs once and builds only the result list.
 
 For 1 through 100, filtering evens, doubling and taking three gives [4, 8, 12]. A List runs filter 100 times and map 50 times before take. A Sequence consumed by toList() runs filter 6 times and map 3 times. The third match is 6, so take(3) stops requesting elements after 12 is emitted.
 
 ### groupBy and missing keys
+
+```kotlin
+val expenses = listOf(
+    ExpenseRecord("Lunch", 250L),
+    ExpenseRecord("Netflix", 649L, true),
+    ExpenseRecord("Dinner", 500L),
+    ExpenseRecord("Rent", 25_000L, true),
+    ExpenseRecord("Coffee", 150L)
+)
+val grouped = expenses.groupBy { it.isRecurring }
+println(grouped.keys)                   // [false, true]
+println(grouped[true]?.map { it.name }) // [Netflix, Rent]
+```
 
 Grouping by isRecurring yields Map<Boolean, List<ExpenseRecord>>. The map exists even if every expense is a one-time purchase. In that case only the false key exists and grouped[true] returns null. Like a Swift Dictionary subscript, Kotlin Map.get returns a nullable value because the key may be absent.
 
@@ -457,22 +711,116 @@ Grouping by isRecurring yields Map<Boolean, List<ExpenseRecord>>. The map exists
 
 ### Missing group exercise — 4/4 outputs
 
+```kotlin
+val oneTime = listOf(ExpenseRecord("Lunch", 250L))
+val recurring = oneTime.groupBy { it.isRecurring }[true]
+println(recurring?.size)                  // null
+println(recurring.orEmpty().size)         // 0
+println(recurring?.map { it.name })       // null
+println(recurring.orEmpty().map { it.name }) // []
+```
+
 With no recurring expenses, a is null (Int?), b is 0 (Int), c is null (List<String>?) and d is [] (List<String>). A safe call skips map when the group is absent. orEmpty() supplies an empty list, so map runs with zero elements and its lambda is never called. An empty list has size 0. A list containing one empty string has size 1 even though both print as [].
 
 ### sumOf and fold
+
+```kotlin
+// Reuse expenses from the groupBy example.
+println(expenses.sumOf { it.amount })                       // 26549
+println(expenses.sumOf { it.yearlyExpense() })              // 308688
+println(expenses.filter { it.isRecurring }.sumOf { it.amount }) // 25649
+println(expenses.fold(1_000L) { total, e -> total + e.amount }) // 27549
+println(emptyList<ExpenseRecord>().fold(500L) { total, e -> total + e.amount }) // 500
+```
 
 All five expressions return Long. The five amounts sum to ₹26,549. Netflix and Rent total ₹25,649 per month, or ₹3,07,788 per year. Lunch, Dinner and Coffee add ₹900 once, bringing the annual total to ₹3,08,688. Starting fold at ₹1,000 gives ₹27,549. An empty list leaves the initial accumulator of 500L unchanged because the lambda runs zero times.
 
 ### runningFold includes the initial value
 
+```kotlin
+val values = listOf(10, 20, 30)
+println(values.fold(100) { acc, n -> acc + n })        // 160
+println(values.runningFold(100) { acc, n -> acc + n }) // [100, 110, 130, 160]
+```
+
 Starting at 100 and adding 10, 20 and 30 gives 110, 130 and 160. fold returns 160 (Int). runningFold returns [100, 110, 130, 160] (List<Int>). Three updates produce four entries because index 0 holds the opening balance. For n inputs, runningFold returns n + 1 entries.
 
 ### Running account balance
+
+```kotlin
+val transactions = listOf(-250L, -649L, 5_000L, -1_000L)
+val balances = transactions.runningFold(10_000L) { balance, change ->
+    balance + change
+}
+println(balances) // [10000, 9750, 9101, 14101, 13101]
+```
 
 The lambda receives two inputs, balance and transaction. Their sum is one Long, so balances is a List<Long>. The opening balance is recorded before any transaction. Applying -250, -649, +5000 and -1000 gives [10000, 9750, 9101, 14101, 13101]. With zero transactions the result is [10000]. No zero transaction is inserted.
 
 ### Session 6 practical — complete
 
+```kotlin
+// Reuse expenses from the groupBy example.
+val budget = expenses.runningFold(30_000L) { balance, expense ->
+    balance - expense.amount
+}
+println(budget) // [30000, 29750, 29101, 28601, 3601, 3451]
+check(budget == runningBudget(30_000L, expenses))
+```
+
 All six ExpenseCollections functions passed on the first review. The demo returned ₹26,549 total, ₹3,08,688 annual and ₹3,451 remaining. The running budget subtracts each amount once. Starting at ₹250 with Lunch and Netflix produced [250, 0, -649]. Empty inputs preserve the opening budget and yield zero totals.
 
 Offline debug build succeeded (11 tasks executed, 30 up-to-date). All four permanent JUnit tests passed, none skipped. Fifteen separate temporary JVM checks passed across sample data, empty inputs, parsing, cutoff and overspending.
+
+## 14. Session 7 — Generics and error handling
+
+```kotlin
+data class Box<T>(val value: T)
+fun <T> identity(value: T): T = value
+
+fun inspectBoxes() {
+    val a = Box("Android")             // Box<String>
+    val b = Box(250L)                  // Box<Long>
+    val c = Box(listOf(10, 20, 30))    // Box<List<Int>>
+    val d = Box<String?>(null)         // Box exists, value absent
+    val absent: Box<String>? = null    // Box absent
+    println(a.value.length)            // 7
+    println(b.value * 2)               // 500
+    println(c.value.size)              // 3
+    println(d.value?.length)           // null
+    println(absent?.value)             // null
+    // val e: Box<String> = Box(250L)   // Type mismatch
+}
+```
+
+Compare `Box<String?>` with `Box<String>?` above. The position of the question mark determines whether the value or the container can be absent. A Long cannot satisfy a required String type argument.
+
+A generic Box preserves the static type of its value, so the compiler can check operations such as length. With Any, type-specific operations need a type check or cast. Members common to Any are available directly. Any? also permits null.
+
+```kotlin
+val generic = Box("Android")
+val erased: Any = "Android"
+println(generic.value.length)             // 7
+if (erased is String) println(erased.length) // 7 after a smart cast
+```
+
+### Resume here — generic sealed results
+
+A Swift enum with associated values can carry a generic success payload. In Kotlin, try the same idea with a sealed interface.
+
+```kotlin
+sealed interface AppResult<out T> {
+    data class Success<T>(val data: T) : AppResult<T>
+    data class Failure(val message: String) : AppResult<Nothing>
+    data object Loading : AppResult<Nothing>
+}
+```
+
+Predict which declarations compile. Try each separately and explain how `out T` and `Nothing` affect the assignment.
+
+```kotlin
+val a: AppResult<String> = AppResult.Success("Android")
+val b: AppResult<Long> = AppResult.Failure("Invalid amount")
+val c: AppResult<ExpenseRecord> = AppResult.Loading
+val d: AppResult<String> = AppResult.Success(250L)
+```
