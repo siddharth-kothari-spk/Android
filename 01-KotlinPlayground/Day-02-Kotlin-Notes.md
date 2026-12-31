@@ -3,7 +3,7 @@
 **Project** — `01-KotlinPlayground`  
 **Package** — `dev.learning.expenses`
 
-**Progress** — Sessions 1–7 complete. Session 8 begins with permanent JUnit tests.
+**Progress** — All eight coding sessions complete. Day 2 assessment pending.
 
 **Review guide** — Read the code first, predict the result, then check the inline comments. Run statements inside a function in the playground package. Keep type declarations at file level. Examples that redefine a type are separate experiments. Examples using ExpenseRecord use the playground model.
 
@@ -1211,3 +1211,54 @@ fun tearDown() {
 ```
 
 JUnit 4 runs these hooks around each test, like setUp and tearDown in XCTest. The singleton outlives each test instance. Clearing it prevents a previous test's expenses from changing the next total.
+
+### Exercise 4 first review — 40/44 passed in Gradle
+
+Place both JUnit lifecycle methods inside ExpenseManagerTest. Top-level methods were ignored, leaving six expenses in the initially empty test. The annual total doubled. A separate failure compared an Expense to a List<Expense>. A temporary corrected copy passed 44/44. The project still needs corrections.
+
+```kotlin
+val savedLunch = snap.single { it.hasNotes }
+lunch.notes = "lunch notes updated"
+assertSame(lunch, savedLunch)
+assertEquals("lunch notes updated", savedLunch.notes)
+```
+
+single requires exactly one match. The identity assertion checks the shared object, while the value assertion checks the visible change. For the expensive list, verify that its only item is Rent.
+
+### Exercise 4 recheck — local variable scope
+
+The hooks and snapshot assertions are fixed. Gradle stopped before running tests because rent is local to addSampleExpenses(). Returning that same instance from the helper passed all 44 tests in a temporary copy. Project verification remains pending.
+
+```kotlin
+// Give addSampleExpenses() the return type Expense and finish with return rent.
+// Inside the expensive expenses test:
+val rent = addSampleExpenses()
+assertSame(rent, ExpenseManager.expensiveExpenses().single())
+```
+
+Creating a fresh Rent in the test would give a different identity. single() already requires exactly one match.
+
+### Exercise 4 complete — 44/44 permanent tests passed
+
+The project Gradle run executed three tasks including test compilation and the JUnit suite. The remaining 38 were up-to-date, including debug assembly. ExpenseManagerTest passed 8 tests, ExpenseTest passed 15 and ExpensesTest passed 21. No failures, errors or skipped tests.
+
+```kotlin
+// Inside ExpenseManagerTest, with the singleton cleared before each test
+val rent = addSampleExpenses()
+assertSame(rent, ExpenseManager.expensiveExpenses().single())
+```
+
+The helper now returns the precise instance it added. The snapshot tests independently verify list membership after clear and shared expense identity after a notes edit.
+
+### SDK review before Day 3
+
+```kotlin
+// Selected settings from app/build.gradle.kts
+compileSdk { version = release(37) { minorApiLevel = 1 } }
+defaultConfig {
+    minSdk = 24
+    targetSdk = 37
+}
+```
+
+The compile SDK determines available Android APIs at build time. The minimum SDK sets the installation floor. The target SDK tells Android which platform behaviour changes the app targets.
