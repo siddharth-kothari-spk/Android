@@ -15,7 +15,9 @@ fun getExpensiveExpenses(
 fun groupByRecurrence(
     expenses: List<ExpenseRecord>
 ): Map<Boolean, List<ExpenseRecord>> {
-    return expenses.groupBy { it.isRecurring }
+   // return expenses.groupBy { it.isRecurring }
+    // another way:
+    return expenses.groupBy(ExpenseRecord::isRecurring)
 }
 
 fun totalExpenses(
@@ -36,8 +38,8 @@ fun runningBudget(
     initialBudget: Long,
     expenses: List<ExpenseRecord>
 ): List<Long> {
-    return  expenses.runningFold(initialBudget) { acc, value ->
-        acc - value.amount
+    return  expenses.runningFold(initialBudget) { balance, expense ->
+        balance - expense.amount
     }
 }
 fun demonstrateHigherOrderFunctions() {

@@ -804,7 +804,7 @@ println(generic.value.length)             // 7
 if (erased is String) println(erased.length) // 7 after a smart cast
 ```
 
-### Resume here — generic sealed results
+### Generic sealed results
 
 A Swift enum with associated values can carry a generic success payload. In Kotlin, try the same idea with a sealed interface.
 
@@ -823,4 +823,219 @@ val a: AppResult<String> = AppResult.Success("Android")
 val b: AppResult<Long> = AppResult.Failure("Invalid amount")
 val c: AppResult<ExpenseRecord> = AppResult.Loading
 val d: AppResult<String> = AppResult.Success(250L)
+```
+
+### What out T and Nothing mean
+
+A, B and C compile. D fails because 250L is a Long and the success payload must be a String. The type argument describes what a successful operation produces. Failure has its own String message. Loading carries no data. Neither produces a success value.
+
+```kotlin
+fun label(state: AppResult<Long>): String = when (state) {
+    AppResult.Loading -> "Calculating…"
+    is AppResult.Failure -> state.message
+    is AppResult.Success -> "Total: ₹${state.data}"
+}
+
+println(label(AppResult.Loading))                   // Calculating…
+println(label(AppResult.Failure("Invalid amount"))) // Invalid amount
+println(label(AppResult.Success(250L)))             // Total: ₹250
+```
+
+Nothing has no values and is a subtype of every Kotlin type. Loading and Failure are real values of their own types. They implement AppResult<Nothing> because neither can supply a success payload. The out modifier makes AppResult covariant, so AppResult<Nothing> fits wherever AppResult<Long> or AppResult<ExpenseRecord> is expected. With an invariant AppResult<T>, that substitution would fail.
+
+```kotlin
+val error: AppResult<Nothing> = AppResult.Failure("Offline")
+val total: AppResult<Long> = error
+val receipt: AppResult<ExpenseRecord> = error
+```
+
+Swift models the same distinction directly with enum cases. Swift Never is the closest analogy to Kotlin Nothing.
+
+```swift
+enum LoadState<T> {
+    case loading
+    case failure(String)
+    case success(T)
+}
+let total: LoadState<Int64> = .failure("Invalid amount")
+```
+
+### Covariance — 4/4 predictions
+
+```kotlin
+open class Animal
+class Dog : Animal()
+class Cat : Animal()
+data class Box<out T>(val value: T)
+
+val a: Box<Animal> = Box(Dog()) // OK
+val b: Box<Animal> = Box(Cat()) // OK
+// val c: Box<Dog> = Box(Animal()) // An Animal need not be a Dog
+// val d: Box<Dog> = Box(Cat())    // Cat is not a subtype of Dog
+
+val dogs: Box<Dog> = Box(Dog())
+val animals: Box<Animal> = dogs // OK because Box is covariant
+```
+
+When constructing a box directly, the expected type can guide Kotlin to infer Animal for T. Assigning an existing box isolates the effect of covariance because its type argument is already fixed.
+
+### Producer out, consumer in — 3/3
+
+Repository compiles because get produces T. Storage<out T> fails because save consumes T. An invariant DataManager<T> can do both.
+
+```kotlin
+interface Repository<out T> {
+    fun get(): T
+}
+
+interface Storage<in T> {
+    fun save(value: T)
+}
+
+interface DataManager<T> {
+    fun get(): T
+    fun save(value: T)
+}
+```
+
+Contravariance reverses the assignment direction. A storage service that accepts any Animal can accept every Dog.
+
+```kotlin
+fun saveDog(storage: Storage<Animal>) {
+    val dogStorage: Storage<Dog> = storage
+    dogStorage.save(Dog())
+}
+```
+
+### Contravariant validators — 3/4
+
+A and C compile. B and D fail. Ask whether the assigned validator accepts every input the variable promises to handle. Use this standalone hierarchy separately from the playground Expense class.
+
+```kotlin
+open class Expense
+class FoodExpense : Expense()
+class TravelExpense : Expense()
+interface Validator<in T> {
+    fun validate(value: T): Boolean
+}
+
+fun compare(all: Validator<Expense>, food: Validator<FoodExpense>) {
+    val a: Validator<FoodExpense> = all
+    // val b: Validator<Expense> = food        // Rejected
+    val c: Validator<TravelExpense> = all
+    // val d: Validator<TravelExpense> = food  // Rejected
+    c.validate(TravelExpense()) // Safe because all accepts every Expense
+}
+```
+
+If B compiled, b.validate(TravelExpense()) would be legal through the declared type, yet the underlying food validator could only accept FoodExpense. The Boolean return type is independent of T.
+
+### require, check and expected failures
+
+```kotlin
+fun withdraw(balance: Long, amount: Long): Long {
+    require(amount > 0) { "Invalid withdrawal amount" }
+    check(balance >= amount) { "Insufficient balance" }
+    return balance - amount
+}
+// Evaluate each independently.
+// withdraw(1000L, 250L)  returns 750L
+// withdraw(1000L, -100L) throws IllegalArgumentException
+// withdraw(1000L, 1500L) throws IllegalStateException
+```
+
+A failed guard stops the function before subtraction. For a consumer app, insufficient funds is an expected outcome. A sealed result lets the caller handle that outcome explicitly.
+
+```kotlin
+sealed interface WithdrawalResult {
+    data class Success(val remaining: Long) : WithdrawalResult
+    data object InvalidAmount : WithdrawalResult
+    data class InsufficientFunds(val shortfall: Long) : WithdrawalResult
+}
+
+fun previewWithdrawal(balance: Long, amount: Long): WithdrawalResult = when {
+    amount <= 0 -> WithdrawalResult.InvalidAmount
+    amount > balance -> WithdrawalResult.InsufficientFunds(amount - balance)
+    else -> WithdrawalResult.Success(balance - amount)
+}
+// previewWithdrawal(1000L, 1500L) returns InsufficientFunds(shortfall=500)
+```
+
+Each call returns one outcome. Concurrent calls can each return their own result. A real withdrawal needs an atomic balance check and debit in the authoritative data store. The preview changes no stored balance.
+
+### Kotlin Result — reading the value or the exception
+
+```kotlin
+val a = Result.success(250L)
+val b = Result.failure<Long>(IllegalArgumentException("Invalid amount"))
+
+println(a.isSuccess)                  // true
+println(b.isSuccess)                  // false
+println(a.getOrNull())                // 250
+println(b.getOrNull())                // null
+println(b.getOrDefault(0L))           // 0
+println(b.exceptionOrNull()?.message) // Invalid amount
+println(a.exceptionOrNull()?.message) // null
+// println(b.getOrThrow()) throws IllegalArgumentException before println runs
+```
+
+A success has no exception. The safe call skips message and println receives null. getOrDefault chooses the fallback on failure, even when the successful type allows null.
+
+```kotlin
+val empty = Result.success<Long?>(null)
+println(empty.isSuccess)        // true
+println(empty.getOrDefault(0L)) // null
+println(empty.getOrNull() ?: 0L) // 0
+```
+
+### runCatching — 5/5 output predictions
+
+```kotlin
+fun parseNumber(input: String): Result<Long> = runCatching {
+    require(input.isNotBlank()) { "Input cannot be blank" }
+    input.toLong()
+}
+
+val a = parseNumber("250")
+val b = parseNumber("ABC")
+val c = parseNumber("   ")
+val d = parseNumber("-100")
+
+println(a.getOrNull())                 // 250
+println(b.isFailure)                   // true
+println(c.exceptionOrNull()?.message)  // Input cannot be blank
+println(d.getOrNull())                 // -100
+println(b.getOrDefault(0L))            // 0
+println(b.exceptionOrNull() is NumberFormatException)    // true
+println(c.exceptionOrNull() is IllegalArgumentException) // true
+```
+
+ABC passes the blank check and fails conversion. Whitespace fails require before conversion. The failed Result still holds its exception after getOrDefault returns a fallback. A signed Long can be negative. The expense extension adds a separate positivity rule.
+
+### Observing a Result and extracting its value
+
+```kotlin
+fun showNumber(input: String) {
+    val result = parseNumber(input)      // Result<Long>
+        .onSuccess { println("Success: $it") } // it is Long
+        .onFailure { println("Failure detected") } // it is Throwable
+        .getOrElse {                     // it is Throwable
+            println("Returning fallback")
+            -1L
+        }
+    println(result)                      // result is Long
+}
+```
+
+Both callbacks preserve the original Result. Logging the exception leaves the failure in place. getOrElse extracts the successful Long or computes a fallback Long.
+
+```text
+showNumber("ABC")
+Failure detected
+Returning fallback
+-1
+
+showNumber("250")
+Success: 250
+250
 ```
