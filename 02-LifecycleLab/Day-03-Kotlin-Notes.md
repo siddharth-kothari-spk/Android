@@ -154,3 +154,102 @@ private fun logLifecycle(method: String) {
     Log.d("LifecycleLab", "$method instance: ${System.identityHashCode(this)}")
 }
 ```
+
+## Session 3 · Experiment 1 — Cold launch
+
+Prediction before running the app, with an illustrative instance ID:
+
+```text
+onCreate instance: 123456
+onStart instance: 123456
+onResume instance: 123456
+```
+
+The same Activity initializes, becomes visible and enters the foreground ready for interaction. Resumed is a state reached even on first launch.
+
+Observed in Logcat on 1 January 2027, process ID 15348, filtered to LifecycleLab:
+
+```text
+19:57:51.876  onCreate instance: 56353501
+19:57:51.985  onStart instance: 56353501
+19:57:51.998  onResume instance: 56353501
+```
+
+The order matched the corrected prediction. All three callbacks ran on the same Activity instance. Compare its identity hash (56353501) and the process ID (15348) separately in later experiments.
+
+## Experiment 2 · Pressing Home
+
+Prediction before pressing Home: onPause → onStop. The Activity is expected to stay in memory initially. Android can later reclaim the background process without calling onDestroy. Compare the next trace with PID 15348 and Activity identity hash 56353501.
+
+Observed in process 15348:
+
+```text
+20:00:47.710  onPause instance: 56353501
+20:00:48.959  onStop  instance: 56353501
+```
+
+The order matched. The PID and Activity identity hash stayed the same through onStop. No onDestroy appeared in this trace. Check both identifiers again on return to see whether the stopped instance survived.
+
+## Experiment 3 · Returning from Home
+
+Corrected prediction if the stopped Activity survives: onRestart → onStart → onResume. The existing instance has already been initialized, so onCreate is skipped. Expect PID 15348 and Activity identity hash 56353501.
+
+Observed in process 15348:
+
+```text
+20:04:05.361  onRestart instance: 56353501
+20:04:05.393  onStart   instance: 56353501
+20:04:05.409  onResume  instance: 56353501
+```
+
+The order matched. The same Activity returned after more than three minutes stopped. The unchanged PID, matching identity hash and onRestart without onCreate all support this conclusion.
+
+## Experiment 4 · Back from the launcher Activity
+
+Learner prediction to test: onPause → onStop → onDestroy, followed by process termination and a new Activity on reopening. Compare the Back trace and subsequent reopening separately against PID 15348 and Activity identity hash 56353501.
+
+Observed in process 15348:
+
+```text
+20:06:27.697  onPause instance: 56353501
+20:06:28.859  onStop  instance: 56353501
+```
+
+Back matched Home. No onDestroy or process exit appeared in the supplied trace. On Android 12 and later, default Back from the root launcher Activity backgrounds the task. Finishing an Activity and terminating its process are separate events. Reopening will test whether the same instance survived.
+
+[Android Developers · Tasks and the back stack](https://developer.android.com/guide/components/activities/tasks-and-back-stack)
+
+### Experiment 4B · Reopening after Back
+
+Observed in process 15348:
+
+```text
+20:09:36.583  onRestart instance: 56353501
+20:09:36.589  onStart   instance: 56353501
+20:09:36.594  onResume  instance: 56353501
+```
+
+The prediction matched. Both Home and Back from the root launcher Activity led to the same return sequence in this run. The unchanged PID and identity hash, together with onRestart and no onCreate, show that the original Activity resumed.
+
+## Experiment 5 · Portrait to landscape
+
+Initial prediction before rotation: onPause → onStop → onDestroy on the original Activity, then onCreate on a new instance. Expect a different Activity identity hash from 56353501. Tentative prediction: PID 15348 stays the same. The new instance should continue from onCreate to onStart and onResume.
+
+Observed in process 15348 throughout:
+
+```text
+20:12:20.731  onPause   instance: 56353501
+20:12:20.744  onStop    instance: 56353501
+20:12:20.764  onDestroy instance: 56353501
+20:12:20.814  onCreate  instance: 43217027
+20:12:20.836  onStart   instance: 43217027
+20:12:20.839  onResume  instance: 43217027
+```
+
+Rotation recreated the Activity within the same process. Returning from Home reused the stopped instance via onRestart. Rotation created a replacement via onCreate. Unlike a typical UIKit rotation, the screen controller itself was replaced here.
+
+The trace does not show whether savedInstanceState was non-null. To check directly, add this inside onCreate after the super call:
+
+```kotlin
+Log.d("LifecycleLab", "hasSavedState=${savedInstanceState != null}")
+```
