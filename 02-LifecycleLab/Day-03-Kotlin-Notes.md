@@ -120,3 +120,37 @@ The generated insets listener adds padding for system bars. Keep it intact while
 Project baseline: Kotlin DSL, compile SDK 37, min SDK 24, target SDK 37, package dev.learning.lifecyclelab.
 
 Baseline debug build succeeded after dependency download. The single generated local test passed. Lifecycle behaviour has yet to be observed.
+
+### Why savedInstanceState is nullable
+
+A fresh Activity has no previous snapshot, so onCreate receives null. On recreation after a normal rotation, Android can supply a Bundle of saved values. Nullability describes whether state is available, not how far startup has progressed.
+
+```kotlin
+// Inside onCreate, after super.onCreate(savedInstanceState)
+val hasSnapshot = savedInstanceState != null
+```
+
+Android creates new Views from the layout. Eligible views with stable IDs can restore values such as EditText text. An ordinary Activity field or arbitrary model is not automatically saved. A non-null Bundle does not guarantee any particular key exists. Think of UIKit state restoration, where a new controller can recover selected values.
+
+### Callback logging · first review
+
+All seven overrides and superclass calls were present. The build failed at compileDebugKotlin before tests ran. Kotlin requires positional arguments for Java methods such as android.util.Log.d. Android Studio may display parameter hints, which are separate from the source text.
+
+```kotlin
+// Inside onStart(), after super.onStart()
+Log.d("LifecycleLab", "onStart | instance=${System.identityHashCode(this)}")
+```
+
+The tag filters the trace, the callback name identifies the event, and the identity hash helps track the Activity instance. The first attempt omitted the onCreate log and used identical messages for the other six callbacks.
+
+### Callback logging · second review
+
+All seven callbacks now call super and log their own names with a shared tag and Activity identity hash. Offline debug assembly succeeded and the generated local test passed (1/1). Runtime order still needs Logcat verification.
+
+The final helper is private to MainActivity. The shorter string template below is equivalent to the one in the source.
+
+```kotlin
+private fun logLifecycle(method: String) {
+    Log.d("LifecycleLab", "$method instance: ${System.identityHashCode(this)}")
+}
+```
