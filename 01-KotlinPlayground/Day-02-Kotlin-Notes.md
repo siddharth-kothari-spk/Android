@@ -3,7 +3,7 @@
 **Project** — `01-KotlinPlayground`  
 **Package** — `dev.learning.expenses`
 
-**Progress** — All eight coding sessions complete. Day 2 assessment pending.
+**Progress** — All eight coding sessions complete. Assessment complete · 70.9/100 · [Worked answers](Day-02-Assessment.md) · [Day 3 handoff](Day-03-Handoff.md)
 
 **Review guide** — Read the code first, predict the result, then check the inline comments. Run statements inside a function in the playground package. Keep type declarations at file level. Examples that redefine a type are separate experiments. Examples using ExpenseRecord use the playground model.
 
@@ -15,7 +15,8 @@
 | 4 · Section 11 | Nullable extensions and safe calls |
 | 5 · Section 12 | Scope function inputs and return values |
 | 6 · Section 13 | Collections, grouping and budgets |
-| 7 · Section 14 | Generics and the current prediction exercise |
+| 7 · Section 14 | Generics, variance and error handling |
+| 8 · End of notes | JUnit, test isolation and final review |
 
 The playground’s production `Expense` remains a regular class.
 
@@ -1262,3 +1263,21 @@ defaultConfig {
 ```
 
 The compile SDK determines available Android APIs at build time. The minimum SDK sets the installation floor. The target SDK tells Android which platform behaviour changes the app targets.
+
+## Final review — What does each expression return?
+
+```kotlin
+val amounts = listOf(100L, 250L)
+println(amounts.sumOf { it })                       // 350
+println(amounts.fold(0L) { acc, n -> acc + n })    // 350
+println(amounts.runningFold(0L) { acc, n -> acc + n }) // [0, 100, 350]
+
+var amount = 100L
+val calculated = amount * 2
+println(amount)     // 100
+println(calculated) // 200
+amount *= 2
+println(amount)     // 200
+```
+
+For code review, ask what value leaves the expression, what state changed and who else can change it. A private backing list plus toList() isolates membership. Mutable elements can still be shared.
