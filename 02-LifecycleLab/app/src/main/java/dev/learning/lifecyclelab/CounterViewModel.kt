@@ -2,13 +2,19 @@ package dev.learning.lifecyclelab
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
-import kotlin.properties.Delegates
+import androidx.lifecycle.SavedStateHandle
 
-class CounterViewModel : ViewModel() {
-    var counter: Int by Delegates.observable(0) { _, oldValue, newValue ->
-        Log.d("LifecycleLab", "$oldValue -> $newValue")
+class CounterViewModel(private val savedStateHandle: SavedStateHandle) : ViewModel() {
+
+    private companion object {
+        const val COUNTER_SAVED_KEY = "counter"
     }
-        private set
+
+    var counter: Int
+        get() = savedStateHandle[COUNTER_SAVED_KEY] ?: 0
+        private set(value) {
+            savedStateHandle[COUNTER_SAVED_KEY] = value
+        }
 
     fun increment() {
         counter += 1
@@ -20,7 +26,7 @@ class CounterViewModel : ViewModel() {
                 System.identityHashCode(
                     this
                 )
-            }"
+            }, initial value = $counter"
         )
     }
 

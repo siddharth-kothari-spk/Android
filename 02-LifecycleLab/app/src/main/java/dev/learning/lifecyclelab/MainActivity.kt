@@ -78,6 +78,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun logLifecycle(method: String) {
-        Log.d("LifecycleLab", "$method instance: ${System.identityHashCode(this)}")
+        Log.d(
+            "LifecycleLab",
+            "$method | " +
+                    "taskId=$taskId | " +
+                    "pid=${android.os.Process.myPid()} | " +
+                    "instance=${System.identityHashCode(this)}"
+        )
     }
 }

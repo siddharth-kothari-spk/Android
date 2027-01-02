@@ -506,3 +506,113 @@ PID 14565 throughout. The ViewModel initialized once at 17:19:16.035. No onClear
 | Portrait at 17:19:44.058 | 40899813 | 73495294 | 6 |
 
 The 5 → 6 log at 17:19:36.039 confirms the retained model held 5. Both old Activities called onSaveInstanceState, but the app no longer writes the counter there. Experiment 7 restored a saved integer into a new Activity. Experiment 8 reused the same in-memory model via the retained ViewModelStore. Neither rotation tested process death.
+
+## Session 5 · Process death
+
+ViewModel.onCleared() runs when the ViewModelStore clears the model, for example when the Activity finishes normally. Killing a background process does not guarantee onCleared() or Activity.onDestroy(). Never rely on either as a last chance to save data.
+
+Prediction for returning through Recents after process death: a new Activity runs onCreate and gets a new ViewModel. Android may restore a saved Bundle even in a new process. This version no longer saves the counter, so expect 0. Experiment pending.
+
+### Experiment 9 · Background process death
+
+Counter 6, PID 17674, Activity hash 256766081, ViewModel hash 73495294. Home logged onPause → onStop → onSaveInstanceState. With the launcher foregrounded, ran:
+
+```sh
+adb -s emulator-5554 shell am kill --user 0 dev.learning.lifecyclelab
+```
+
+Afterward pidof returned no process and task 100 remained in Recents. No onDestroy or onCleared was logged. Identity hashes can repeat across processes. Compare PID and initialization logs on return.
+
+#### Return through Recents · verified
+
+Task 100 resumed in a new process (17674 → 17811). The emulator view hierarchy confirmed counterValue displayed 0, previously 6.
+
+```text
+18:52:16.519  onCreate instance: 78220171
+18:52:16.519  CounterViewModel initialized, instance: 59105539
+18:52:16.519  ViewModel instance: 59105539
+18:52:16.617  onStart instance: 78220171
+18:52:16.623  onResume instance: 78220171
+```
+
+The task survived. The in-memory ViewModelStore did not. The previous onSaveInstanceState callback logged its invocation but no longer saved the counter. The trace does not show whether a Bundle was supplied. The new ViewModel initialized its counter to 0.
+
+### Combining a ViewModel and a saved snapshot
+
+Keep live screen state in the ViewModel. Save only small values needed to reconstruct the screen, such as draft input, a selected ID or the counter. Reload large datasets from a repository.
+
+Accessing a property delegated to viewModels() returns an existing model or creates one. Model availability cannot distinguish these cases. A manual approach is to initialize once per model, using a saved value if present, otherwise the default. Zero is valid data.
+
+```kotlin
+// Inside CounterViewModel
+private var initialized = false
+
+fun initializeOnce(savedCounter: Int?) {
+    if (initialized) return
+    counter = savedCounter ?: 0
+    initialized = true
+}
+```
+
+Call viewModel.initializeOnce(savedInstanceState?.getInt(COUNTER_BUNDLE_KEY, 0)) before rendering. In onSaveInstanceState, save viewModel.counter with outState.putInt under the same key. The flag belongs to the model and should not be saved.
+
+### Task removal versus process death
+
+In Experiment 9, task 100 remained in Recents while the process was gone. A new ViewModel can recover a saved counter through SavedStateHandle when Android restores that task. Swiping the task away discards its saved state. A fresh launch therefore starts at 0 even if the process happens to remain alive. A new Activity alone does not imply state loss.
+
+[Android Developers · Saved State module for ViewModel](https://developer.android.com/topic/libraries/architecture/viewmodel/viewmodel-savedstate)
+
+### Stored value versus computed property
+
+```kotlin
+var storedCounter = 0 // Own backing field
+
+var counter: Int
+    get() = savedStateHandle["counter"] ?: 0
+    private set(value) {
+        savedStateHandle["counter"] = value
+    }
+```
+
+In Swift terminology, counter is computed. Both accessors use the handle, so counter has no backing field of its own. A lookup counts as computation. An absent key returns the fallback 0 without writing it into the handle.
+
+### SavedStateHandle implementation review
+
+```kotlin
+var counter: Int
+    get() = savedStateHandle[COUNTER_SAVED_KEY] ?: 0
+    private set(value) {
+        savedStateHandle[COUNTER_SAVED_KEY] = value
+    }
+```
+
+The compiled class has a SavedStateHandle field, a public getter and a private setter with no separate counter field. Increment reads the handle and writes the result through the same key. MainActivity renders the model value and no longer saves it manually. Debug assembly passed, the generated test passed and lint reported 0 errors and 11 warnings. Restoration after process death still needs a runtime experiment.
+
+### Experiment 10 · SavedStateHandle and process death
+
+Task 104, PID 19958. ViewModel 264047788 initialized at 0. Five taps preceded rotation from Activity 256766081 to 7074822. The ViewModel identity stayed the same. No sixth tap was logged, so the likely value before Home was 5. Home triggered onStop and onSaveInstanceState at 19:50:14.645 (save). ADB am kill removed the process while task 104 remained in Recents. No further cleanup callback was logged.
+
+Prediction: same task, new process, Activity and ViewModel, init runs again, initial and displayed values both 0.
+
+#### Experiment 10 · Verified after reopening from Recents
+
+```text
+19:52:24.108  onCreate | taskId=104 | pid=20101 | instance=78220171
+19:52:24.110  CounterViewModel initialized, instance: 151465657, initial value = 5
+19:52:24.110  ViewModel instance: 151465657
+19:52:24.176  onStart | taskId=104 | pid=20101 | instance=78220171
+19:52:24.187  onResume | taskId=104 | pid=20101 | instance=78220171
+```
+
+The task stayed at 104. A new process, Activity and ViewModel were created. The new handle already contained 5 when init read counter, so the getter skipped the fallback 0. The emulator view hierarchy confirmed 5. Experiment 8 retained an object across rotation. Experiment 10 restored a value into a new object after process death.
+
+### Experiment 11 · Removing the task from Recents
+
+Task 104 (PID 20101, counter 5) logged onPause → onStop → onSaveInstanceState. At 19:55:20.409 the old ViewModel 151465657 logged onCleared. No onDestroy line appeared for that Activity in the captured trace.
+
+```text
+19:55:22.934  onCreate | taskId=105 | pid=20261 | instance=256766081
+19:55:22.936  CounterViewModel initialized, instance: 73495294, initial value = 0
+```
+
+The foreground task was independently confirmed as 105 and the counter displayed 0. Experiment 10 restored 5 after a PID change with task 104 retained. Here removing task 104 discarded its saved state. The PID also changed and onCleared ran in this trial. Neither observation is guaranteed for every swipe.
