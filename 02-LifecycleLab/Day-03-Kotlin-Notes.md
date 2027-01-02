@@ -325,3 +325,61 @@ incrementButton.setOnClickListener {
 ```
 
 The emulator view hierarchy showed Counter, 5 and Increment before Home or rotation. Debug assembly passed, the generated local test passed and lint reported 0 errors and 11 warnings. The local test does not exercise the counter.
+
+### Experiment 6 · Predictions from a starting value of 5
+
+Home or Back from this root Activity followed by return should show 5 if the same instance survives. Rotation should show 0 because the new Activity runs the counter initializer again.
+
+### Experiment 6 · Observed on 2 January 2027
+
+PID 27572 throughout. Logcat recorded callbacks and a tap. Displayed values came from the learner's observations.
+
+| Action | Activity identity hash | Counter |
+|---|---|---|
+| Home and return | 2436822 retained | 5 |
+| Back and return | 2436822 retained | 5 |
+| Rotate to landscape | 2436822 → 2584969 | 5 → 0 |
+| Tap Increment at 09:05:51.958 | 2584969 | 0 → 1 (inferred from one tap) |
+| Rotate to portrait | 2584969 → 46654226 | Reset to 0 |
+
+Each rotation logged onPause → onStop → onDestroy, then onCreate → onStart → onResume. Returning to portrait created a third instance. Android did not retrieve the original portrait instance.
+
+```kotlin
+private var counter = 0 // Runs for each new MainActivity instance.
+```
+
+Next experiment: use onSaveInstanceState to save the current Int, then restore the property in onCreate before rendering the first value.
+
+### Bundle restoration · first review
+
+The save callback logs and stores counter under COUNTER_BUNDLE_KEY. The first implementation reads the same key into a local value:
+
+```kotlin
+val previousCounterValue = savedInstanceState?.getInt(COUNTER_BUNDLE_KEY) ?: 0
+counterValue.text = getString(R.string.counter_number, previousCounterValue)
+```
+
+This restores the displayed number but leaves the Activity property at 0. The click handler and next save both use that property. Restore the property before rendering and test a tap after rotation. Debug build and one generated unit test passed. Lint reported 0 errors and 11 warnings. Runtime restoration remains unverified.
+
+### Bundle restoration · corrected implementation
+
+```kotlin
+counter = savedInstanceState?.getInt(COUNTER_BUNDLE_KEY) ?: 0
+// After looking up the TextView
+counterValue.text = getString(R.string.counter_number, counter)
+```
+
+The first render, tap handler and next save now share one property. Regression check: 5 → rotate → 5 → tap → 6 → rotate → 6. Verified in Experiment 7 below. Debug build and local test passed, lint had 0 errors and 11 warnings. Earlier emulator logs showed onStop → onSaveInstanceState → onDestroy twice without logging the saved numbers.
+
+### Experiment 7 · Bundle restoration verified
+
+2 January 2027, PID 8277 throughout. Logcat supplied callback times and identities. The learner observed the displayed numbers.
+
+| Rotation | Old instance | onStop | onSaveInstanceState | onDestroy | New instance | Restored → next tap |
+|---|---|---|---|---|---|---|
+| To landscape | 240831902 | 14:19:23.740 | 14:19:23.748 | 14:19:23.751 | 136648985 | 5 → 6 |
+| To portrait | 136648985 | 14:19:47.647 | 14:19:47.648 | 14:19:47.649 | 136143458 | 6 → 7 |
+
+Both traces followed onPause → onStop → onSaveInstanceState → onDestroy, then onCreate → onStart → onResume. For apps targeting API 28+ on Android 9+, when the save callback runs it follows onStop. [Activity reference](https://developer.android.com/reference/android/app/Activity#onSaveInstanceState(android.os.Bundle))
+
+The first tap after recreation distinguishes restoring the counter property from merely displaying saved text. This test covers rotation in one process. Process recreation remains untested.

@@ -17,9 +17,14 @@ class MainActivity : AppCompatActivity() {
         logLifecycle("onCreate")
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
+
+        counter = savedInstanceState?.getInt(COUNTER_BUNDLE_KEY) ?: 0
+
         val counterValue = findViewById<TextView>(R.id.counterValue)
         val incrementButton = findViewById<Button>(R.id.incrementButton)
+
         counterValue.text = getString(R.string.counter_number, counter)
+
         incrementButton.setOnClickListener {
             Log.d("LifecycleLab", "Button tapped")
             counter += 1
@@ -30,6 +35,12 @@ class MainActivity : AppCompatActivity() {
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
             insets
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        logLifecycle("onSaveInstanceState")
+        outState.putInt(COUNTER_BUNDLE_KEY, counter)
     }
 
     override fun onStart() {
@@ -64,5 +75,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun logLifecycle(method: String) {
         Log.d("LifecycleLab", "${method} instance: ${System.identityHashCode(this)}")
+    }
+
+    companion object {
+        const val COUNTER_BUNDLE_KEY = "counter"
     }
 }
