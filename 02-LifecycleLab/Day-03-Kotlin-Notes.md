@@ -383,3 +383,110 @@ The first render, tap handler and next save now share one property. Regression c
 Both traces followed onPause → onStop → onSaveInstanceState → onDestroy, then onCreate → onStart → onResume. For apps targeting API 28+ on Android 9+, when the save callback runs it follows onStop. [Activity reference](https://developer.android.com/reference/android/app/Activity#onSaveInstanceState(android.os.Bundle))
 
 The first tap after recreation distinguishes restoring the counter property from merely displaying saved text. This test covers rotation in one process. Process recreation remains untested.
+
+### Why a Bundle alone cannot handle an in-flight request
+
+At 0 seconds Activity A starts a request. At 2 seconds rotation recreates the Activity. The response is due at 5 seconds, so the saved snapshot cannot contain it. Saving isLoading alone cannot connect Activity B to future results.
+
+Cancellation depends on who owns the work. A request tied to A's lifecycle may be cancelled. A request running elsewhere may finish, but B needs a way to observe its result. An Activity-scoped ViewModel can own the work and expose screen state across rotation within the same process.
+
+### Kotlin property delegation · by
+
+A delegated val forwards reads to a delegate through getValue. A delegated var also forwards writes through setValue. The delegate decides how to supply the value.
+
+```kotlin
+class Screen {
+    val title: String by lazy {
+        println("Building title")
+        "Expenses"
+    }
+}
+```
+
+Like a Swift lazy var, this computes on first access and reuses the result. Each Screen here gets its own delegate. The Kotlin property is read-only.
+
+```kotlin
+// Inside MainActivity
+private val viewModel: CounterViewModel by viewModels()
+```
+
+The Activity delegate obtains a ViewModel from the owner's ViewModelStore. Retaining that store across configuration changes enables reuse. The by keyword alone provides no lifecycle guarantees.
+
+#### Lazy initialization · prediction verified by tracing
+
+```kotlin
+class UserProfile {
+    val name by lazy {
+        println("Initializing name")
+        "Siddharth"
+    }
+    init { println("UserProfile created") }
+}
+
+fun main() {
+    val user = UserProfile()
+    println("A")
+    println(user.name)
+    println("B")
+    println(user.name)
+    println("C")
+}
+```
+
+Expected output:
+
+```text
+UserProfile created
+A
+Initializing name
+Siddharth
+B
+Siddharth
+C
+```
+
+Construction runs init. The first read runs the lazy initializer once. The second read reuses its result.
+
+#### Observable and vetoable
+
+```kotlin
+import kotlin.properties.Delegates
+
+var counter by Delegates.observable(0) { _, old, new ->
+    println("$old → $new")
+}
+var age by Delegates.vetoable(18) { _, _, new -> new >= 18 }
+```
+
+Assigning 5, 5 and 10 to counter prints 0 → 5, 5 → 5 and 5 → 10. Like Swift didSet, observable runs after each assignment, including equal values. Assigning 15, 25 and 12 to age leaves 25 because vetoable checks before storing. Final values are 10 and 25.
+
+### Rotation prediction · two ways to delegate
+
+Assume the counter starts at 0, reaches 5 and has no Bundle restoration.
+
+```kotlin
+// A. Each Activity gets a new lazy delegate and constructs its own model.
+private val modelA by lazy { CounterViewModel() } // 0 after rotation
+
+// B. The new delegate looks up the model in the retained Activity store.
+private val modelB: CounterViewModel by viewModels() // 5 after rotation
+```
+
+Both delegates are recreated. Only B reuses the ViewModel across rotation. A plain ViewModel does not survive process death. For the experiment, remove manual counter saving and restoration so they cannot mask the result. Compare Activity and ViewModel identities across rotation. Predictions await verification.
+
+### CounterViewModel · first review
+
+MainActivity reads viewModel.counter and calls increment(). Manual Bundle persistence is disabled. The compiled class exposes public setCounter(int). Delegates.observable observes writes but does not restrict them. Add a private setter after the delegate, like Swift private(set):
+
+```kotlin
+var counter: Int by Delegates.observable(0) { _, old, new ->
+    Log.d("LifecycleLab", "$old → $new")
+}
+    private set
+```
+
+The Activity still updates the TextView manually. A debug build and one generated unit test passed. Lint reported 0 errors and 11 warnings. ViewModel retention across rotation remains to be tested.
+
+#### Setter verification
+
+After adding private set, the compiled class exposes public getCounter() and increment() with private setCounter(int). MainActivity has no manual counter persistence. The debug build and generated test passed. Lint reported 0 errors and 11 warnings. For the rotation experiment, log System.identityHashCode(viewModel) in each onCreate to compare the model directly across Activity instances.
