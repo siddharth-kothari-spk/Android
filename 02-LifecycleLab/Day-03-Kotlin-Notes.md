@@ -490,3 +490,19 @@ The Activity still updates the TextView manually. A debug build and one generate
 #### Setter verification
 
 After adding private set, the compiled class exposes public getCounter() and increment() with private setCounter(int). MainActivity has no manual counter persistence. The debug build and generated test passed. Lint reported 0 errors and 11 warnings. For the rotation experiment, log System.identityHashCode(viewModel) in each onCreate to compare the model directly across Activity instances.
+
+### Experiment 8 · Prediction before rotation
+
+Starting at 5, expect a new Activity identity and the same CounterViewModel identity. The retained ViewModelStore supplies the existing instance, so init should not run again and onCleared should not run during rotation. Expect 5 on screen. Compare both onCreate logs to verify.
+
+#### Experiment 8 · Verified on 2 January 2027
+
+PID 14565 throughout. The ViewModel initialized once at 17:19:16.035. No onCleared appeared.
+
+| Stage | Activity | CounterViewModel | Counter |
+|---|---|---|---|
+| Initial portrait | 256766081 | 73495294 | 0 → 5 |
+| Landscape at 17:19:29.116 | 121827400 | 73495294 | 5 → 6 on tap |
+| Portrait at 17:19:44.058 | 40899813 | 73495294 | 6 |
+
+The 5 → 6 log at 17:19:36.039 confirms the retained model held 5. Both old Activities called onSaveInstanceState, but the app no longer writes the counter there. Experiment 7 restored a saved integer into a new Activity. Experiment 8 reused the same in-memory model via the retained ViewModelStore. Neither rotation tested process death.
