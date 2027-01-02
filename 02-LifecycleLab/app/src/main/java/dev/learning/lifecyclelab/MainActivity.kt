@@ -2,6 +2,8 @@ package dev.learning.lifecyclelab
 
 import android.os.Bundle
 import android.util.Log
+import android.widget.Button
+import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -9,11 +11,20 @@ import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : AppCompatActivity() {
 
+    private var counter = 0
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         logLifecycle("onCreate")
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
+        val counterValue = findViewById<TextView>(R.id.counterValue)
+        val incrementButton = findViewById<Button>(R.id.incrementButton)
+        counterValue.text = getString(R.string.counter_number, counter)
+        incrementButton.setOnClickListener {
+            Log.d("LifecycleLab", "Button tapped")
+            counter += 1
+            counterValue.text = getString(R.string.counter_number,counter)
+        }
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)

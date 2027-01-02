@@ -253,3 +253,75 @@ The trace does not show whether savedInstanceState was non-null. To check direct
 ```kotlin
 Log.d("LifecycleLab", "hasSavedState=${savedInstanceState != null}")
 ```
+
+## Session 4 · State management and restoration
+
+For the expense draft, preserve the exact amount text (including an unfinished decimal) and a stable category ID. Eligible EditText views may already restore their own text. For manually managed fields, an example inside onSaveInstanceState is:
+
+```kotlin
+outState.putString("amount_text", amountText)
+outState.putString("category_id", selectedCategoryId)
+```
+
+Keep the 500 records out of the size-limited Bundle. A ViewModel can retain screen data across rotation and a repository can reload it after process recreation. Derive spinner visibility from current request state. Restoring a Boolean alone cannot restart the request.
+
+### XML Views and MainActivity
+
+The layout is like a XIB. ConstraintLayout positions children using constraints. With wrap_content, a view requests enough space for its content. Constrain start and end to the parent to center horizontally. Use a small top margin below the preceding view instead of large device-specific offsets.
+
+Static labels belong in res/values/strings.xml inside resources:
+
+```xml
+<string name="counter_title">Counter</string>
+<string name="increment">Increment</string>
+```
+
+Use android:text="@string/counter_title" and android:text="@string/increment". For the dynamic value, tools:text="0" is preview-only. Declare an ID with @+id/counterValue, reference it in XML as @id/counterValue and look it up in Kotlin as R.id.counterValue.
+
+```kotlin
+// Inside onCreate after setContentView, using the suggested IDs.
+// Import android.widget.TextView and android.widget.Button.
+val value = findViewById<TextView>(R.id.counterValue)
+val increment = findViewById<Button>(R.id.incrementButton)
+value.text = counter.toString()
+increment.setOnClickListener {
+    // Update the Activity's counter and render its new value here.
+}
+```
+
+The lookup gives a reference like a UIKit outlet. The listener runs on a tap, like a UIAction. Changing a plain Kotlin property does not refresh a TextView automatically. setText(Int) treats the number as a string resource ID.
+
+### Counter exercise · first review
+
+The debug APK built and the generated local test passed. Lint reported ExtraText at activity_main.xml line 9. After the opening tag's closing >, XML treats tools:text="0" as content. Move it inside the counterValue tag in place of the title resource. The tools namespace is declared once on the root.
+
+```xml
+<TextView
+    android:id="@+id/counterValue"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="16dp"
+    tools:text="0"
+    app:layout_constraintTop_toBottomOf="@id/counterTitle"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintEnd_toEndOf="parent" />
+```
+
+The initial render and tap handler correctly update the display. For localized digits, define <string name="counter_number">%1$d</string> and use this at both render sites:
+
+```kotlin
+counterValue.text = getString(R.string.counter_number, counter)
+```
+
+### Plain counter · verified baseline
+
+The corrected counterValue TextView uses tools:text="0" for preview. The value and button each sit 16dp below the preceding view. Initial rendering and clicks both use the formatted string resource.
+
+```kotlin
+incrementButton.setOnClickListener {
+    counter += 1
+    counterValue.text = getString(R.string.counter_number, counter)
+}
+```
+
+The emulator view hierarchy showed Counter, 5 and Increment before Home or rotation. Debug assembly passed, the generated local test passed and lint reported 0 errors and 11 warnings. The local test does not exercise the counter.
